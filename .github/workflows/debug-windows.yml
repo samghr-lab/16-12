@@ -1,0 +1,33 @@
+name: debug-windows
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  debug:
+    runs-on: windows-2025
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: A) Environment
+        shell: powershell
+        run: |
+          $PSVersionTable | Out-String
+          "CLR: " + [Environment]::Version
+          (Get-CimInstance Win32_OperatingSystem).Caption
+      - name: B) One scenario under PowerShell 5.1 (prints the real error)
+        if: always()
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $o = "$env:RUNNER_TEMP\s01"
+          & powershell -NoProfile -File agent\endpoint\tests\Run-AgentScenario.ps1 -Id S01 -OutDir $o 2>&1 | Out-String
+          "--- files ---"
+          Get-ChildItem $o -ErrorAction SilentlyContinue | Out-String
+          exit 0
+      - name: C) Real Windows tests (CNG key, restore point, service guard)
+        if: always()
+        shell: powershell
+        run: |
+          .\agent\endpoint\tests\Test-AgentWindows.ps1 -OutDir "$env:RUNNER_TEMP\vd-win"
