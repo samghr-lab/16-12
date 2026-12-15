@@ -42,3 +42,4 @@ finally{
 }
 if($fails.Count -gt 0){Write-Host "`n$($fails.Count) FAILED: $($fails -join ' | ')" -ForegroundColor Red; exit 1}
 Write-Host "`nAll Windows checks passed. Now verify the files with node tools/verify-agent-result.mjs." -ForegroundColor Green
+exit 0

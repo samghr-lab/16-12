@@ -6,7 +6,8 @@ param([Parameter(Mandatory)][string]$Id,[Parameter(Mandatory)][string]$OutDir)
 $ErrorActionPreference='Stop'
 $here=Split-Path -Parent $MyInvocation.MyCommand.Path
 $card=Get-Content -Raw -Encoding UTF8 (Join-Path $here 'windows-card.json') | ConvertFrom-Json
-$sc=@(Get-Content -Raw -Encoding UTF8 (Join-Path $here 'scenarios.json') | ConvertFrom-Json | Where-Object { $_.id -eq $Id })[0]
+# Windows PowerShell 5.1 does not unroll a top-level JSON array through the pipeline: parenthesise ConvertFrom-Json so Where-Object sees one scenario at a time.
+$sc=@((Get-Content -Raw -Encoding UTF8 (Join-Path $here 'scenarios.json') | ConvertFrom-Json) | Where-Object { $_.id -eq $Id })[0]
 if(-not $sc){throw "unknown scenario $Id"}
 New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 $enc=New-Object System.Text.UTF8Encoding($false)
