@@ -31,6 +31,8 @@ jobs:
           New-Item -ItemType SymbolicLink -Path (Join-Path $dir "python3.exe") -Target $py | Out-Null
           Add-Content -Path $env:GITHUB_PATH -Value $dir
           & (Join-Path $dir "python3.exe") --version
+          # two tests hard-code the POSIX path /tmp (M5-04 as cwd, S5-OS4 for mkdtemp); on Windows that resolves to <workspace drive>:\tmp
+          $tmp = (Split-Path -Qualifier $env:GITHUB_WORKSPACE) + "\tmp"; New-Item -ItemType Directory -Force $tmp | Out-Null; Write-Host "created $tmp"
       - name: Full Node test suite on Windows (PowerShell 7 parity tests must RUN, not skip)
         shell: pwsh
         env:
