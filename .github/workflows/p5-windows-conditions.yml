@@ -4,7 +4,7 @@ name: p5-windows-conditions
 on:
   workflow_dispatch:
   push:
-    branches: [ci/windows-first-run]
+    branches: [ci/windows-first-run, import/velodesk-p1-p5]
     paths: ["agent/enterprise/**", "tools/win-vm-test/Run-Conditions.ps1", ".github/workflows/p5-windows-conditions.yml"]
 permissions:
   contents: read
