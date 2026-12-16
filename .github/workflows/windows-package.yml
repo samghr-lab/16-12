@@ -27,6 +27,7 @@ jobs:
         shell: pwsh
         env:
           VELODESK_REQUIRE_PWSH: "1"
+          VELODESK_SD_BACKEND: ${{ github.workspace }}   # M5-04 needs the Service Desk backend: in this repo it is ./backend
           VD_SKIP_BROWSER: "1"   # no Chromium/Playwright on this job: the browser tests are SKIPPED ON PURPOSE (printed, not silent), not passed
         run: node --test "tests/*.test.mjs"
       - name: Agent data block is in step with lib/fix
