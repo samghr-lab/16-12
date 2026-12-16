@@ -1,0 +1,54 @@
+/* P6-A: owner/account recovery codes over the real http app (loopback, encrypted file store in a temp dir, fake clock).
+   Evidence: [simulated] one process, no Windows. */
+import test from "node:test"; import assert from "node:assert/strict"; import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import crypto from "node:crypto";
+import { buildApp, bootstrapOwner, openStores } from "../lib/platform/app.mjs";
+import { totpAt, stepOf } from "../lib/platform/totp.mjs";
+import { RECOVERY_COUNT } from "../lib/platform/accounts.mjs";
+import { injected } from "../tools/start.mjs";
+
+const ENV = () => ({ VD_STORE_KEYS: "k1:" + crypto.randomBytes(32).toString("base64"), VD_STORE_KEY_CURRENT: "k1" });
+async function boot() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vdp6-")), env = ENV(); let clock = Date.now(); const now = () => clock, tick = () => (clock += 31_000);
+  const s = openStores({ dataDir: dir, env }); const owner = await bootstrapOwner({ store: s.store, login: "owner1", now }); await s.file.close(); assert.equal(owner.ok, true);
+  const app = await buildApp({ ...injected, env, dataDir: dir, now }); const a = await app.listen(0), base = "http://127.0.0.1:" + a.port;
+  const call = async (p, body, origin = base) => { const r = await fetch(base + p, { method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify(body) }); let data = null; try { data = await r.json(); } catch { /* none */ } return { status: r.status, data }; };
+  const activate = async (code) => { const st = await call("/api/auth/activate/start", { code }); assert.equal(st.status, 200); tick(); const cf = await call("/api/auth/activate/confirm", { code, totp: totpAt(st.data.totpSecret, stepOf(clock)) }); assert.equal(cf.status, 200, JSON.stringify(cf.data)); return { key: st.data.accessKey, secret: st.data.totpSecret, codes: cf.data.recoveryCodes }; };
+  const login = async (l, k, sec) => { tick(); return call("/api/auth/login", { login: l, accessKey: k, totp: totpAt(sec, stepOf(clock)) }); };
+  return { owner, call, activate, login, tick, base, app, dir };
+}
+
+test("P6-R1 activation issues distinct single-use recovery codes, shown once; login still works", async () => {
+  const w = await boot(); const a = await w.activate(w.owner.activationCode);
+  assert.equal(a.codes.length, RECOVERY_COUNT); assert.equal(new Set(a.codes).size, RECOVERY_COUNT); assert.ok(a.codes.every((c) => c.length >= 21));
+  assert.equal((await w.login("owner1", a.key, a.secret)).status, 200);
+  await w.app.close?.();
+});
+
+test("P6-R2 a wrong or unknown code answers exactly like an unknown login, and 5 failures lock the account", async () => {
+  const w = await boot(); const a = await w.activate(w.owner.activationCode);
+  const bad = await w.call("/api/auth/recover", { login: "owner1", recoveryCode: "nope" }), ghost = await w.call("/api/auth/recover", { login: "nobody", recoveryCode: a.codes[0] });
+  assert.deepEqual([bad.status, bad.data], [ghost.status, ghost.data]); assert.equal(bad.status, 401);
+  for (let i = 0; i < 5; i++) await w.call("/api/auth/recover", { login: "owner1", recoveryCode: "x" + i });
+  const locked = await w.call("/api/auth/recover", { login: "owner1", recoveryCode: a.codes[0] }); assert.equal(locked.status, 401, "locked: even the right code is refused");
+  await w.app.close?.();
+});
+
+test("P6-R3 a right code restarts activation: old key+TOTP die, new ones work, new codes are issued, the used and old codes are dead", async () => {
+  const w = await boot(); const a = await w.activate(w.owner.activationCode);
+  const r = await w.call("/api/auth/recover", { login: "owner1", recoveryCode: a.codes[2] }); assert.equal(r.status, 200, JSON.stringify(r.data)); assert.ok(r.data.activationCode);
+  assert.equal((await w.login("owner1", a.key, a.secret)).status, 401, "old secrets stopped at once");
+  assert.equal((await w.call("/api/auth/recover", { login: "owner1", recoveryCode: a.codes[2] })).status, 401, "single use (account is no longer active)");
+  const b = await w.activate(r.data.activationCode); assert.notEqual(b.secret, a.secret); assert.notEqual(b.key, a.key);
+  assert.equal((await w.login("owner1", b.key, b.secret)).status, 200);
+  assert.equal(b.codes.length, RECOVERY_COUNT); assert.ok(!b.codes.some((c) => a.codes.includes(c)));
+  assert.equal((await w.call("/api/auth/recover", { login: "owner1", recoveryCode: a.codes[0] })).status, 401, "a code from the previous set no longer works");
+  await w.app.close?.();
+});
+
+test("P6-R4 the route needs the configured Origin and the plaintext codes are not in the data directory", async () => {
+  const w = await boot(); const a = await w.activate(w.owner.activationCode);
+  assert.equal((await w.call("/api/auth/recover", { login: "owner1", recoveryCode: a.codes[0] }, "https://evil.example")).status, 403);
+  const blob = fs.readdirSync(w.dir, { recursive: true }).map((f) => { try { return fs.readFileSync(path.join(w.dir, f)).toString("latin1"); } catch { return ""; } }).join("\n");
+  assert.ok(!a.codes.some((c) => blob.includes(c)), "no plaintext recovery code on disk (the store is encrypted and keeps only SHA-256)");
+  await w.app.close?.();
+});
