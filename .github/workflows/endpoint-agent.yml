@@ -6,7 +6,7 @@ on:
   pull_request:
     paths: ["agent/**", "lib/fix/**", "lib/integrity/**", "lib/authority/matrix.mjs", "tools/build-endpoint-agent.mjs", "tools/verify-agent-result.mjs", "tests/endpoint-agent.test.mjs", "tests/result-v3.test.mjs", ".github/workflows/endpoint-agent.yml"]
   push:
-    branches: [main]
+    branches: [main, import/velodesk-p1-p5]
     paths: ["agent/**", "lib/fix/**", "lib/integrity/**", "lib/authority/matrix.mjs", "tools/build-endpoint-agent.mjs", "tools/verify-agent-result.mjs", "tests/endpoint-agent.test.mjs", "tests/result-v3.test.mjs", ".github/workflows/endpoint-agent.yml"]
 permissions:
   contents: read
