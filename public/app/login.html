@@ -12,7 +12,10 @@
 <div class="card"><h2 data-i18n="activate"></h2>
 <form id="a1"><label data-i18n="code" for="code"></label><input id="code" required><button class="alt" data-i18n="next"></button></form>
 <div id="secrets" hidden><p data-i18n="savekey"></p><pre id="vals"></pre><a id="otp" href="#">otpauth://</a>
-<form id="a2"><label data-i18n="totp" for="t2"></label><input id="t2" inputmode="numeric" maxlength="6" required><button data-i18n="confirm"></button></form></div><p id="aout"></p></div>
+<form id="a2"><label data-i18n="totp" for="t2"></label><input id="t2" inputmode="numeric" maxlength="6" required><button data-i18n="confirm"></button></form></div><p id="aout"></p><pre id="rc" hidden></pre></div>
+<div class="card"><h2 data-i18n="recov_title"></h2>
+<form id="r1"><label data-i18n="user" for="ruser"></label><input id="ruser" autocomplete="username" required>
+<label data-i18n="recov_code" for="rcode"></label><input id="rcode" autocomplete="off" required><button class="alt" data-i18n="recov_go"></button></form><p id="rout"></p></div>
 </main>
 <script type="module" src="/app/login.js"></script>
 </body>

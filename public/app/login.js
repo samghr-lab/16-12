@@ -17,5 +17,11 @@ $("a1").addEventListener("submit", async (e) => {
 $("a2").addEventListener("submit", async (e) => {
   e.preventDefault();
   const r = await api("/api/auth/activate/confirm", { method: "POST", body: { code: $("code").value.trim(), totp: $("t2").value } });
-  say($("aout"), r, t("activated")); if (r.ok) { $("secrets").hidden = true; $("vals").textContent = ""; }
+  say($("aout"), r, t("activated")); if (r.ok) { $("secrets").hidden = true; $("vals").textContent = ""; if (r.data && r.data.recoveryCodes) { $("rc").textContent = t("recov_save") + "\n\n" + r.data.recoveryCodes.join("\n"); $("rc").hidden = false; } }
+});
+$("r1").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const r = await api("/api/auth/recover", { method: "POST", body: { login: $("ruser").value, recoveryCode: $("rcode").value.trim() } });
+  if (!r.ok) return say($("rout"), r);
+  $("code").value = r.data.activationCode; $("rout").textContent = r.data.activationCode; $("rcode").value = "";
 });
