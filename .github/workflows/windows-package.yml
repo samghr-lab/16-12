@@ -23,6 +23,16 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: package.json   # no lockfile in this repo; the file is only the cache key. No npm install: Node built-ins only.
+      - name: Provide python3 for M5-04 (the Windows image has python, the test spawns python3)
+        shell: pwsh
+        run: |
+          $py = (Get-Command python -ErrorAction Stop).Source
+          $dir = Join-Path $env:RUNNER_TEMP "py3shim"; New-Item -ItemType Directory -Force $dir | Out-Null
+          New-Item -ItemType SymbolicLink -Path (Join-Path $dir "python3.exe") -Target $py | Out-Null
+          Add-Content -Path $env:GITHUB_PATH -Value $dir
+          & (Join-Path $dir "python3.exe") --version
+          # two tests hard-code the POSIX path /tmp (M5-04 as cwd, S5-OS4 for mkdtemp); on Windows that resolves to <workspace drive>:\tmp
+          $tmp = (Split-Path -Qualifier $env:GITHUB_WORKSPACE) + "\tmp"; New-Item -ItemType Directory -Force $tmp | Out-Null; Write-Host "created $tmp"
       - name: Full Node test suite on Windows (PowerShell 7 parity tests must RUN, not skip)
         shell: pwsh
         env:
