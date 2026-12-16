@@ -63,3 +63,23 @@ test("P6-R5 a recovery revokes the sessions the person already holds (a stolen s
   assert.equal(await w.whoami(cookie), null, "the old session is dead");
   await w.app.close?.();
 });
+
+test("P6-R6 if the side effect before the commit fails or throws, the account is untouched and the same recovery code still works (no lock-out)", async () => {
+  const { createAccounts } = await import("../lib/platform/accounts.mjs");
+  const m = new Map(); let n = 0;
+  const store = { async get(k) { const e = m.get(k); return e ? { value: structuredClone(e.value), etag: e.etag } : null; },
+    async putIfNew(k, v) { if (m.has(k)) return false; m.set(k, { value: structuredClone(v), etag: ++n }); return true; },
+    async putIfMatch(k, v, et) { const e = m.get(k); if (!e || e.etag !== et) return false; m.set(k, { value: structuredClone(v), etag: ++n }); return true; } };
+  let clock = Date.now(); const now = () => clock;
+  const acc = createAccounts({ store, persons: { getActive: async () => ({ id: "p1" }) }, now });
+  const inv = await acc.invite({ tenantId: "t1", personId: "p1", login: "owner1", actor: "test" }); assert.equal(inv.ok, true);
+  const st = await acc.activateStart(inv.activationCode); clock += 31_000;
+  const cf = await acc.activateConfirm(inv.activationCode, totpAt(st.totpSecret, stepOf(clock))); assert.equal(cf.ok, true);
+  const [c0] = cf.recoveryCodes;
+  for (const hook of [async () => false, async () => { throw new Error("store down"); }]) {
+    const r = await acc.recover({ login: "owner1", recoveryCode: c0, beforeCommit: hook }); assert.deepEqual([r.ok, r.reason], [false, "not_committed"]);
+    clock += 31_000; assert.equal((await acc.login({ login: "owner1", accessKey: st.accessKey, totp: totpAt(st.totpSecret, stepOf(clock)) })).ok, true, "old credentials still work: nothing was changed");
+  }
+  const seen = []; const ok = await acc.recover({ login: "owner1", recoveryCode: c0, beforeCommit: async (x) => { seen.push(x); return true; } });
+  assert.equal(ok.ok, true, "the same code is still valid after the failed attempts"); assert.deepEqual(seen, [{ tenantId: "t1", personId: "p1" }]); assert.ok(!("tenantId" in ok) && !("personId" in ok));
+});
