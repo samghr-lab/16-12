@@ -8,7 +8,7 @@ test("S5-K1 enrolled records mark keyStorage as unattested, for 'tpm' and 'softw
     const e = await w.devices.enroll({ token: tok, publicKeyPem: newDeviceKey().publicKeyPem, keyStorage: ks, hostname: h }); assert.equal(e.ok, true); const d = (await w.devices.getActive(e.deviceId)).device; assert.equal(d.keyStorage, ks); assert.equal(d.keyStorageAttested, false, ks); }
 });
 test("S5-K2 no decision in lib/ reads keyStorage (only the identity registry stores and reports it)", () => {
-  const hits = []; const walk = (d) => { for (const n of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, n.name); if (n.isDirectory()) walk(f); else if (/\.mjs$/.test(n.name) && /keyStorage/.test(fs.readFileSync(f, "utf8"))) hits.push(path.relative(LIB, f)); } }; walk(LIB);
+  const hits = []; const walk = (d) => { for (const n of fs.readdirSync(d, { withFileTypes: true })) { const f = path.join(d, n.name); if (n.isDirectory()) walk(f); else if (/\.mjs$/.test(n.name) && /keyStorage/.test(fs.readFileSync(f, "utf8"))) hits.push(path.relative(LIB, f).split(path.sep).join("/")); } }; walk(LIB);
   assert.deepEqual(hits.sort(), ["identity/device.mjs", "platform/device-http.mjs"], "any new use of keyStorage must be reviewed: it is a claim, not evidence");
   const src = fs.readFileSync(path.join(LIB, "identity/device.mjs"), "utf8"); assert.ok(!/keyStorage\s*(===|!==|==)/.test(src.replace(/KEY_STORAGE\.includes\(keyStorage\)/g, "")), "never compared in a decision");
 });
