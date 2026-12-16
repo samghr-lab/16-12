@@ -87,7 +87,7 @@ $resultFile=Join-Path $OutDir 'result.json'
 $params=@{Mode=[string]$sc.mode;RestoreRule=[string]$sc.rule;OutFile=$resultFile;KeyName='scenario'}
 if($sc.mode -ne 'enroll'){$params.RunId='rn_'+('c'*32);$params.Nonce=('M'*43);$params.DeviceId='dv_'+('d'*32)}
 $global:LASTEXITCODE=0
-try{ & $copy @params *>&1 | Out-File (Join-Path $OutDir 'console.txt') -Encoding utf8 }
+try{ & $copy @params *>&1 | Out-File (Join-Path $OutDir 'console.txt') -Encoding utf8 -Width 4096 }
 catch{ T ("harness-caught: "+$_.Exception.GetType().Name) }
 finally{   # runs even when the scenario ends in a stop signal (S17), which also ends this harness
  $code=$LASTEXITCODE
