@@ -83,3 +83,17 @@ test("P6-R6 if the side effect before the commit fails or throws, the account is
   const seen = []; const ok = await acc.recover({ login: "owner1", recoveryCode: c0, beforeCommit: async (x) => { seen.push(x); return true; } });
   assert.equal(ok.ok, true, "the same code is still valid after the failed attempts"); assert.deepEqual(seen, [{ tenantId: "t1", personId: "p1" }]); assert.ok(!("tenantId" in ok) && !("personId" in ok));
 });
+
+test("P6-R7 the activation-code index is written before the account changes: if that write fails, nothing changed and the code still works", async () => {
+  const { createAccounts } = await import("../lib/platform/accounts.mjs");
+  const m = new Map(); let n = 0, failIndex = false;
+  const store = { async get(k) { const e = m.get(k); return e ? { value: structuredClone(e.value), etag: e.etag } : null; },
+    async putIfNew(k, v) { if (failIndex && k.startsWith("acctcode/")) return false; if (m.has(k)) return false; m.set(k, { value: structuredClone(v), etag: ++n }); return true; },
+    async putIfMatch(k, v, et) { const e = m.get(k); if (!e || e.etag !== et) return false; m.set(k, { value: structuredClone(v), etag: ++n }); return true; } };
+  let clock = Date.now(); const now = () => clock; const acc = createAccounts({ store, persons: { getActive: async () => ({ id: "p1" }) }, now });
+  const inv = await acc.invite({ tenantId: "t1", personId: "p1", login: "owner1", actor: "test" }); const st = await acc.activateStart(inv.activationCode); clock += 31_000;
+  const cf = await acc.activateConfirm(inv.activationCode, totpAt(st.totpSecret, stepOf(clock))); const [c0] = cf.recoveryCodes;
+  failIndex = true; const bad = await acc.recover({ login: "owner1", recoveryCode: c0 }); assert.deepEqual([bad.ok, bad.reason], [false, "not_committed"]);
+  clock += 31_000; assert.equal((await acc.login({ login: "owner1", accessKey: st.accessKey, totp: totpAt(st.totpSecret, stepOf(clock)) })).ok, true, "account untouched");
+  failIndex = false; const ok = await acc.recover({ login: "owner1", recoveryCode: c0 }); assert.equal(ok.ok, true); assert.equal((await acc.activateStart(ok.activationCode)).ok, true);
+});
