@@ -52,3 +52,5 @@ try{
 $out.C6=$c6
 ($out | ConvertTo-Json -Depth 8) | Out-File -Encoding utf8 (Join-Path $Evidence 'conditions.json')
 Write-Output ($out | ConvertTo-Json -Depth 3)
+
+exit 0

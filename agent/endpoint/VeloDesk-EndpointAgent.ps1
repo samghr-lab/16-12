@@ -273,7 +273,11 @@ function Get-VdDnsAfter($B,$P){ $runs=@(); for($i=0;$i -lt $DnsAfterRuns;$i++){ 
  $appOk=($null -ne $B -and $null -ne $B.app -and @($runs | Where-Object { $null -eq $_ }).Count -eq 0); $e=$null; if($null -ne $old){ $e=[int]$old; if($appOk){ $m=[int]($runs | Measure-Object -Minimum).Minimum; if($m -lt $e){$e=$m} } }
  $fault=($null -ne $B -and $null -ne $B.eff -and $B.eff -lt 2); $obs=($fault -and $null -ne $e -and $e -ge 2); $ver=($obs -and $appOk -and $null -ne $P -and $P.persisted)
  $why= if($ver){'verified'} elseif(-not $obs){'no_observed_recovery'} elseif(-not $appOk){'app_path_unavailable'} elseif(-not $P.ran){'persistence_not_checked'} else {'fault_not_persistent_possible_self_healing'}
- $line="dns_evidence: observed_recovery=$obs repair_verified=$ver reason=$why before(old=$($B.old) app=$($B.app) eff=$($B.eff)) persistence(ran=$($P.ran) probes=$($P.probes) seconds=$($P.seconds) persisted=$($P.persisted)) after(old=$old app=$((@($runs) | ForEach-Object { [string]$_ }) -join ',') eff=$e) note=temporal_association_not_proof_of_cause"
+ $bTxt='before(old='+[string]$B.old+' app='+[string]$B.app+' eff='+[string]$B.eff+')'
+ $pTxt='persistence(ran='+[string]$P.ran+' probes='+[string]$P.probes+' seconds='+[string]$P.seconds+' persisted='+[string]$P.persisted+')'
+ $rTxt=(@($runs) | ForEach-Object { [string]$_ }) -join ','
+ $aTxt='after(old='+[string]$old+' app='+$rTxt+' eff='+[string]$e+')'
+ $line='dns_evidence: observed_recovery='+[string]$obs+' repair_verified='+[string]$ver+' reason='+[string]$why+' '+$bTxt+' '+$pTxt+' '+$aTxt+' note=temporal_association_not_proof_of_cause'
  return @{eff=$e;observed=$obs;verified=$ver;reason=$why;line=$line} }
 function Get-VdDnsGate([string]$Mode,[string]$Status,$A){ if($Mode -ne 'dns' -or $null -eq $A){ return $Status }; if($Status -eq 'success' -and -not $A.verified){ return 'inconclusive' }; return $Status }
 # none = no default route; present = a route but no answer; answers = ICMP reply OR a reachable neighbour entry. ICMP alone is never the verdict.
