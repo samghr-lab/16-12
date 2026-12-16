@@ -7,3 +7,6 @@ node_modules/
 .env.*
 dist/
 .dev-data/
+__pycache__/
+*.pyc
+.pytest_cache/
