@@ -13,8 +13,10 @@ async function boot() {
   const app = await buildApp({ ...injected, env, dataDir: dir, now }); const a = await app.listen(0), base = "http://127.0.0.1:" + a.port;
   const call = async (p, body, origin = base) => { const r = await fetch(base + p, { method: "POST", headers: { origin, "content-type": "application/json" }, body: JSON.stringify(body) }); let data = null; try { data = await r.json(); } catch { /* none */ } return { status: r.status, data }; };
   const activate = async (code) => { const st = await call("/api/auth/activate/start", { code }); assert.equal(st.status, 200); tick(); const cf = await call("/api/auth/activate/confirm", { code, totp: totpAt(st.data.totpSecret, stepOf(clock)) }); assert.equal(cf.status, 200, JSON.stringify(cf.data)); return { key: st.data.accessKey, secret: st.data.totpSecret, codes: cf.data.recoveryCodes }; };
+  const session = async (l, k, sec) => { tick(); const r = await fetch(base + "/api/auth/login", { method: "POST", headers: { origin: base, "content-type": "application/json" }, body: JSON.stringify({ login: l, accessKey: k, totp: totpAt(sec, stepOf(clock)) }) }); return r.headers.getSetCookie()[0].split(";")[0]; };
+  const whoami = async (cookie) => { const r = await fetch(base + "/api/app/status", { headers: { cookie } }); return (await r.json()).user || null; };
   const login = async (l, k, sec) => { tick(); return call("/api/auth/login", { login: l, accessKey: k, totp: totpAt(sec, stepOf(clock)) }); };
-  return { owner, call, activate, login, tick, base, app, dir };
+  return { owner, call, activate, login, session, whoami, tick, base, app, dir };
 }
 
 test("P6-R1 activation issues distinct single-use recovery codes, shown once; login still works", async () => {
@@ -50,5 +52,14 @@ test("P6-R4 the route needs the configured Origin and the plaintext codes are no
   assert.equal((await w.call("/api/auth/recover", { login: "owner1", recoveryCode: a.codes[0] }, "https://evil.example")).status, 403);
   const blob = fs.readdirSync(w.dir, { recursive: true }).map((f) => { try { return fs.readFileSync(path.join(w.dir, f)).toString("latin1"); } catch { return ""; } }).join("\n");
   assert.ok(!a.codes.some((c) => blob.includes(c)), "no plaintext recovery code on disk (the store is encrypted and keeps only SHA-256)");
+  await w.app.close?.();
+});
+
+test("P6-R5 a recovery revokes the sessions the person already holds (a stolen session stops working), without touching the response shape", async () => {
+  const w = await boot(); const a = await w.activate(w.owner.activationCode);
+  const cookie = await w.session("owner1", a.key, a.secret); assert.ok(await w.whoami(cookie), "the session works before the recovery");
+  const r = await w.call("/api/auth/recover", { login: "owner1", recoveryCode: a.codes[0] }); assert.equal(r.status, 200);
+  assert.deepEqual(Object.keys(r.data).sort(), ["activationCode", "expiresAt", "login", "ok"], "no tenant or person id leaks to the caller");
+  assert.equal(await w.whoami(cookie), null, "the old session is dead");
   await w.app.close?.();
 });

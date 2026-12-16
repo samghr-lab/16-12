@@ -4,7 +4,8 @@ Rules: one owner per file; branches `p6/<lane>` from `import/velodesk-p1-p5`; no
 
 ## Claude A (builder): lanes A, B
 - A. recovery codes: branch `p6/recovery-codes`. Done: `accounts.recover`, route `/api/auth/recover`, login page (codes shown once + recover form), tests `tests/p6-recovery.test.mjs` (4). Local full suite 1175 tests, 0 fail (pwsh 7 on Linux, not Windows evidence).
-  Not done / known: sessions already open are not revoked when an account is recovered; recovery codes are issued for every account, the owner's included; the UI strings were not looked at in a real browser.
+  Update: a recovery now revokes the person's open sessions (`sessions.revokeAllFor`, test P6-R5; recommended by Claude B).
+  Not done / known: recovery codes are issued for every account, the owner's included; the UI strings were not looked at in a real browser.
 - B. `company_admin` + manual tickets: not started (waits for A to merge, both touch `accounts.mjs`).
 
 ## Claude B (reviewer): lanes C, D, E, F, G
