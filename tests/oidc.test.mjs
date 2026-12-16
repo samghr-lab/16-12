@@ -147,7 +147,7 @@ test("OIDC-12 identity: e-mail is never an identity; oid and tid must be GUIDs; 
 test("OIDC-13 the module is built on the side: nothing outside tests imports it, and it imports only node:crypto (S1: only login-service may import it)", async () => {
   const fs = await import("node:fs"), path = await import("node:path");
   const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => e.name === "node_modules" || e.name === ".git" || e.name === "tests" || e.name === "scenario-gym" || e.name === "docs" ? [] : e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]);
-  const users = walk(".").filter((f) => /\.(m?js|html)$/.test(f) && !f.endsWith("lib/identity/oidc.mjs") && !f.endsWith("lib/identity/login-service.mjs") && /(?:from\s*|import\s*\(\s*|require\s*\(\s*|import\s+)["'][^"']*oidc(?:\.m?js)?["']/i.test(fs.readFileSync(f, "utf8")));
+  const users = walk(".").filter((f) => /\.(m?js|html)$/.test(f) && !f.split(path.sep).join("/").endsWith("lib/identity/oidc.mjs") && !f.split(path.sep).join("/").endsWith("lib/identity/login-service.mjs") && /(?:from\s*|import\s*\(\s*|require\s*\(\s*|import\s+)["'][^"']*oidc(?:\.m?js)?["']/i.test(fs.readFileSync(f, "utf8")));
   assert.deepEqual(users, [], "only lib/identity/login-service.mjs imports the oidc module (mentions in comments are fine; imports are the wiring)");
   const src = fs.readFileSync("lib/identity/oidc.mjs", "utf8"); assert.deepEqual([...src.matchAll(/^import .* from "([^"]+)"/gm)].map((m) => m[1]), ["node:crypto"]);
 });
