@@ -4,7 +4,7 @@ name: s5-windows-p4567
 on:
   workflow_dispatch:
   push:
-    branches: [ci/windows-first-run]
+    branches: [ci/windows-first-run, p7/resident-agent]
     paths: ["agent/device/**", "tools/win-vm-test/**", "lib/platform/**", ".github/workflows/s5-windows-p4567.yml"]
 permissions:
   contents: read
