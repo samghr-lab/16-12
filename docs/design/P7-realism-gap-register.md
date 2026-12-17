@@ -43,3 +43,25 @@ Columns: item | highest tier that can run it | status today | evidence so far | 
 
 ## Per-test record (mandatory fields)
 operation | environment tier | actual result | logs path | errors | evidence (file/hash) | confidence (high = T2/T3 real run, medium = T1 real run, low = T0 simulated)
+
+## T1 evidence for the Device Agent (added 2026-12-17, branch `p7/resident-agent`)
+
+Environment: GitHub `windows-2025` (real Windows Server 2025, Windows PowerShell 5.1.26100, no domain, no TPM, runner is a VM that cannot be rebooted mid-job). Workflows: `s5-windows` (phases 1-3) and `s5-windows-p4567` (phases 4-7 + hardening). Result: **s5-windows 17 PASS / 0 FAIL; s5-windows-p4567 35 PASS / 0 FAIL / 2 BLOCKED** (both BLOCKED lines are W4-5, no TPM). Confidence: medium-high for the listed behaviours on Server 2025 / PS 5.1 only. Not shown: Windows 11, domain-joined, real GPO, WDAC, real TPM key, reboot.
+
+| Operation | Tier | Result | Evidence (CI logs) | Declared limit |
+|---|---|---|---|---|
+| Install / upgrade / downgrade refusal / junction refusal / uninstall keeps data (W3-*) | T1 | PASS | s5-windows | no domain, no reboot |
+| Device key in SYSTEM CNG store, SYSTEM task signs (W4-4) | T1 | PASS | s5-windows-p4567 | software KSP only |
+| TPM-backed key (W4-5) | T1 | **BLOCKED** | Get-Tpm: TpmPresent=False | needs T2 VM with vTPM; owner script `Test-Tpm-Owner.ps1` |
+| Enrolment token never in command line / task / file / log (W4-1..3, H-R13a-c, H-R19) | T1 | PASS | 5498 sampled command lines, no hit | sampling, not a proof of absence |
+| Signed update, rollback, crash-loop gate, swap races (W6-*, H-R12a-e, W6-5b) | T1 | PASS | logs | one runner, timing based |
+| Replay / tampered / other-device / expired orders refused (W7-2, W7-3, W7-3b) | T1 | PASS | logs | platform is the local test server, not production |
+| dns remediation verified independently (W7-1, W7-1b/c/d); self-healing fault NOT reported as success | T1 | PASS | logs | one fault type, runner DNS client |
+| Agent killed mid-run never reports success (W7-5) | T1 | PASS | logs | process kill, not power loss |
+| Standard-user agent gives honest blocked result (W7-4) | T1 | PASS | logs | |
+| TLS: self-signed refused, test CA accepted, hostile responses bounded (W5-*) | T1 | PASS | logs | test CA, not a public CA |
+| AllSigned policy (W8-1) | T1 | PASS | registry-policy emulation of GPO | not a real GPO (T2) |
+| Constrained Language (W8-2) | T1 | PASS | in-process emulation | NOT WDAC |
+| Restore point | T1 | earlier run: failed on runner (real result, unchanged) | earlier CI log | VM snapshot test needs T2 |
+
+T0 contract scans (`tests/p7-agent-contract.test.mjs`, 6 tests, mutation-checked) prove source properties only (no `iex`, no EncodedCommand, one guarded `[scriptblock]::Create`, no listeners); they are not behaviour on Windows.
