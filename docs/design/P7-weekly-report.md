@@ -36,3 +36,9 @@ Rule kept: everything below is labelled **[simulated, T0]**; nothing is reported
 - `lib/monitoring/synthetic-fleet.mjs`: seeded load generator, source `synthetic` (500 devices tested).
 - `tests/p7-telemetry.test.mjs` 7/7; mutation-checked (removing the history bound fails P7-T6).
 - NOT done: no HTTP route, no Device Agent probe that produces these numbers, no UI. Real values need the agent change (T1 test) and real devices (T2).
+
+### Service Desk slice: SLA + alert to ticket (simulated, T0)
+- `lib/servicedesk/sla.mjs`: pure SLA clock (P1-P4 default targets, pending owner decision), ok / at_risk (75%) / breached, terminal states stop the clock, `nextActions` returns recommendations only.
+- `lib/monitoring/alert-tickets.mjs`: alert -> `native-desk.openRaw` (channel "Monitoring alert"), one open ticket per device+metric, crit=P1, warn=P3, priority raised without a duplicate, new ticket after close, text built only from typed numbers. `native-desk.mjs` untouched.
+- `tests/p7-sla-alert-tickets.test.mjs` 6/6; mutation-checked (removing escalate fails S2). One test of mine was wrong (S2) and was corrected, not the code.
+- Not done: nothing yet CALLS nextActions on a schedule, no auto-assign, no notification channel, no UI, SLA stored per ticket not persisted (computed on demand), the other 7 ticket sources.
