@@ -436,6 +436,21 @@ function Invoke-VdApi($Cfg,$Key,[string]$Path,$BodyObj,[int]$MaxBytes=65536){
  return @{ok=($r.status -eq 200);status=[int]$r.status;json=$j}
 }
 
+# ---------- telemetry (P7): fixed READ-ONLY local reads; nothing from the server is executed; an unreadable value is omitted, never guessed ----------
+$TelemetryServices=@('Spooler','Dnscache','W32Time','WinDefend')
+function Get-VdTelemetry{
+ $f=@{}
+ try{ $cpu=@(Get-CimInstance -ClassName Win32_Processor -ErrorAction Stop | ForEach-Object{ $_.LoadPercentage } | Where-Object{ $null -ne $_ }); if($cpu.Count -gt 0){ $f['cpu_pct']=[int][math]::Round(($cpu | Measure-Object -Average).Average) } }catch{}
+ try{ $os=Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop; if([double]$os.TotalVisibleMemorySize -gt 0){ $f['mem_pct']=[int][math]::Round(100*(1-([double]$os.FreePhysicalMemory/[double]$os.TotalVisibleMemorySize))) }; if($os.LastBootUpTime){ $up=[int][math]::Floor(((Get-Date)-$os.LastBootUpTime).TotalDays); if($up -ge 0){ $f['uptime_days']=$up } } }catch{}
+ try{ $sd=[string]$env:SystemDrive; if($sd -match '^[A-Za-z]:$'){ $d=Get-CimInstance -ClassName Win32_LogicalDisk -Filter ("DeviceID='"+$sd+"'") -ErrorAction Stop; if($d -and [double]$d.Size -gt 0){ $f['disk_used_pct']=[int][math]::Round(100*(1-([double]$d.FreeSpace/[double]$d.Size))) } } }catch{}
+ $svc=@(); foreach($n in $TelemetryServices){ try{ $s=Get-Service -Name $n -ErrorAction Stop; $st=$null; if([string]$s.StartType -eq 'Disabled'){$st='disabled'}elseif([string]$s.Status -eq 'Running'){$st='running'}elseif([string]$s.Status -eq 'Stopped'){$st='stopped'}; if($st){ $svc+=,@{name=$n;state=$st} } }catch{} }
+ if($svc.Count -gt 0){ $f['services']=$svc }
+ return $f
+}
+function Send-VdTelemetry($Cfg,$Key,$Facts){
+ try{ if($null -eq $Facts -or $Facts.Count -eq 0){ return $false }; $r=Invoke-VdApi $Cfg $Key '/api/device/telemetry' @{agentVersion=$AgentVersion;facts=$Facts}; return [bool]$r.ok }catch{ return $false }
+}
+
 # ---------- secure update: signed release manifest, pinned release key, monotonic version (no rollback), hash, syntax check, staged swap with a kept previous copy ----------
 function Test-VdRelease($Rel,$Cfg,[int]$CurrentVersion,[int]$FloorVersion,[long]$NowMs){
  if($null -eq $Rel -or $null -eq $Rel.manifest -or $Rel.sig -isnot [string]){return @{ok=$false;reason='bad_release'}}
@@ -568,6 +583,7 @@ function Invoke-VdCycle([string]$ConfigFile,[string]$ScriptPath){
  $di=Resolve-VdDeviceId $cfg $dir; if(-not $di.ok){Write-VdLog $dir "device id refused: $($di.reason)"; return "bad_device_id:$($di.reason)"}; $cfg | Add-Member -NotePropertyName deviceId -NotePropertyValue $di.id -Force
  $key=Get-DeviceKey $KeyName ([bool]$Tpm)
  Send-VdPendingResults $cfg $key $dir
+ try{ [void](Send-VdTelemetry $cfg $key (Get-VdTelemetry)) }catch{}   # never affects the cycle
  $c=Invoke-VdApi $cfg $key '/api/device/claim' @{agentVersion=$AgentVersion}
  if(-not $c.ok -or $null -eq $c.json){ Write-VdLog $dir "claim failed status=$($c.status)"; return 'claim_failed' }
  Clear-VdPendingHealth $dir   # a full round trip to the platform worked: the new version is healthy
