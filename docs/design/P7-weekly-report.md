@@ -67,3 +67,8 @@ Rule kept: everything below is labelled **[simulated, T0]**; nothing is reported
 - Two of my first-draft tests were wrong (roster without a skilled person for a P1); the code followed the rule; tests fixed.
 - All P7 tests together: 47 pass / 0 fail (T0). Not run on Windows (no platform file touched here beyond the earlier native-desk/escalation edits, full suite was green then).
 - Still not done: HTTP routes and UI for this desk, the real person-registry roster, a real scheduler trigger, real notification channel, recurring-problem report, Identity block, the Device Agent probe that produces telemetry.
+
+### Recurring-problem report (simulated, T0)
+- `lib/servicedesk/recurring.mjs`: pure, read-only. Same device+category >= 3 tickets in 30 days = recurring; same category on >= 5 DIFFERENT devices = widespread (pointer to a common cause, not proof). Frequency only: no cause, no prediction; output has ids and counts only (no free text). Thresholds are defaults for the owner to decide.
+- `tests/p7-recurring.test.mjs` 6/6 incl. real native-desk records with closed tickets; one mutation caught (widespread counting tickets instead of devices). Test R5 found a real nondeterminism (ticket id order followed input order); fixed.
+- Not done: no route, no UI, no scheduled delivery.
