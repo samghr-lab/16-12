@@ -72,3 +72,10 @@ Rule kept: everything below is labelled **[simulated, T0]**; nothing is reported
 - `lib/servicedesk/recurring.mjs`: pure, read-only. Same device+category >= 3 tickets in 30 days = recurring; same category on >= 5 DIFFERENT devices = widespread (pointer to a common cause, not proof). Frequency only: no cause, no prediction; output has ids and counts only (no free text). Thresholds are defaults for the owner to decide.
 - `tests/p7-recurring.test.mjs` 6/6 incl. real native-desk records with closed tickets; one mutation caught (widespread counting tickets instead of devices). Test R5 found a real nondeterminism (ticket id order followed input order); fixed.
 - Not done: no route, no UI, no scheduled delivery.
+
+### Identity block, part 1: offboarding executor on a SIMULATED directory (T0)
+- `lib/identity/directory-sim.mjs`: in-memory stand-in for Entra/AD, every result `kind:"simulated"`. Failure modes chosen on purpose: read-after-write lag, throttling, outage per source, and the hybrid rule (a synced account disabled in Entra is reverted by the next sync cycle).
+- `lib/identity/offboard-executor.mjs`: executes the EXISTING contract `lib/business/offboarding.mjs` (unchanged): `verifyRequest`, steps in order, each step recorded ONLY from a read-back at the source; strict audit before every action; no run without an injected `authorize` (approval + permit); resumable and idempotent; leftover access gives `incomplete_handover`; the 1 h access-token residual is returned, "no active sessions" is never claimed; synced accounts are disabled in AD.
+- `tests/p7-offboard-executor.test.mjs` 7/7; three mutations caught (always-Entra, authorize removed, read-back not required).
+- Realism Gap Register: Entra/Graph and AD rows stay "not run". A simulated directory is NOT evidence about Entra or AD; real behaviour (token lifetime, CAE, sync timing, Graph throttling) is T2/T3.
+- Not done: no real connector, no Graph/LDAP code, no HTTP route/UI, the permit/approval service is only an injected callback here, directory import/sync and anomaly detection are next.
