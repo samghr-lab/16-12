@@ -1,6 +1,6 @@
 /* P7 ticket intake, 8 sources. Evidence: [simulated] T0 (no real mail, API gateway or monitor). */
 import test from "node:test"; import assert from "node:assert/strict";
-import { createMemoryStore } from "../lib/store/cas-store.mjs"; import { createNativeDesk } from "../lib/platform/native-desk.mjs"; import { createIntake, SOURCES, CHANNEL } from "../lib/servicedesk/intake.mjs";
+import { createMemoryStore } from "../lib/store/cas-store.mjs"; import { createNativeDesk } from "../lib/platform/native-desk.mjs"; import { createIntake, SOURCES, CHANNEL } from "../lib/platform/sd-intake.mjs";
 const T = "acme-corp", D = "dv_" + "d".repeat(32), person = (role, id = "p-" + role) => ({ kind: "person", role, personId: id });
 const mk = () => { const store = createMemoryStore(), audit = []; let down = false; const desk = createNativeDesk({ store, tenantId: T, now: () => 1e9, policy: undefined, classify: () => ({ allowed: false }) });
   const i = createIntake({ store, tenantId: T, desk, auditStrict: async (e) => { if (down) throw new Error("d"); audit.push(e); }, personByEmail: async (m) => (m === "ali@acme.tn" ? { personId: "p-ali" } : null) }); return { i, desk, audit, setDown: (v) => { down = v; } }; };

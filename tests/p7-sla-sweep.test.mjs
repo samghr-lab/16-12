@@ -1,7 +1,7 @@
 /* P7 SLA sweep through the REAL reconcile scheduler. Evidence: [simulated] T0, memory store, fake clock. */
 import test from "node:test"; import assert from "node:assert/strict";
 import { createMemoryStore } from "../lib/store/cas-store.mjs"; import { createNativeDesk } from "../lib/platform/native-desk.mjs"; import { createReconcileScheduler } from "../lib/platform/reconcile-scheduler.mjs";
-import { createSlaSweep } from "../lib/servicedesk/sla-sweep.mjs"; import { createAlertTickets } from "../lib/monitoring/alert-tickets.mjs";
+import { createSlaSweep } from "../lib/platform/sd-sla-sweep.mjs"; import { createAlertTickets } from "../lib/platform/mon-alert-tickets.mjs";
 const T = "acme-corp", D = "dv_" + "c".repeat(32), MIN = 60_000;
 const mk = (o = {}) => {
   let t = 50_000_000; const store = createMemoryStore(), now = () => t, audit = []; let down = false;

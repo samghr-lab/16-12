@@ -1,6 +1,6 @@
 /* P7 auto-assign. Evidence: [simulated] T0, memory store, injected roster. */
 import test from "node:test"; import assert from "node:assert/strict";
-import { createMemoryStore } from "../lib/store/cas-store.mjs"; import { createNativeDesk } from "../lib/platform/native-desk.mjs"; import { pick, createAssigner } from "../lib/servicedesk/assign.mjs";
+import { createMemoryStore } from "../lib/store/cas-store.mjs"; import { createNativeDesk } from "../lib/platform/native-desk.mjs"; import { pick, createAssigner } from "../lib/platform/sd-assign.mjs";
 const T = "acme-corp", P = (id, o = {}) => ({ personId: id, role: "technician", active: true, onLeave: false, skills: [], ...o });
 const mk = (roster, o = {}) => { const store = createMemoryStore(), audit = []; let down = false, t = 1e9; const desk = createNativeDesk({ store, tenantId: T, now: () => t, policy: undefined, classify: () => ({ allowed: false }) });
   const a = createAssigner({ store, tenantId: T, desk, roster: async () => roster, auditStrict: async (e) => { if (down) throw new Error("d"); audit.push(e); }, now: () => t, ...o }); return { a, desk, audit, roster, setDown: (v) => { down = v; } }; };

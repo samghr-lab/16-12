@@ -1,7 +1,7 @@
 /* P7 Service Desk end to end. Evidence: [simulated] T0: telemetry -> alert -> ticket -> SLA breach -> escalation -> assignment, on a fake clock and a memory store. No real device, mail or person. */
 import test from "node:test"; import assert from "node:assert/strict";
-import { createMemoryStore } from "../lib/store/cas-store.mjs"; import { createServiceDesk } from "../lib/servicedesk/desk-service.mjs"; import { createTelemetryService } from "../lib/monitoring/telemetry.mjs"; import { createReconcileScheduler } from "../lib/platform/reconcile-scheduler.mjs";
-import { feed } from "../lib/monitoring/synthetic-fleet.mjs";
+import { createMemoryStore } from "../lib/store/cas-store.mjs"; import { createServiceDesk } from "../lib/platform/sd-service.mjs"; import { createTelemetryService } from "../lib/platform/mon-telemetry.mjs"; import { createReconcileScheduler } from "../lib/platform/reconcile-scheduler.mjs";
+import { feed } from "../lib/platform/mon-synthetic-fleet.mjs";
 const T = "acme-corp", D = "dv_" + "e".repeat(32), MIN = 60_000, P = (id, o = {}) => ({ personId: id, role: "technician", active: true, onLeave: false, skills: [], ...o });
 const mk = (roster) => { let t = 2e9; const store = createMemoryStore(), audit = [], sent = []; let down = false; const auditStrict = async (e) => { if (down) throw new Error("d"); audit.push(e); };
   const sd = createServiceDesk({ store, tenantId: T, roster: async () => roster, auditStrict, notify: async (n) => { sent.push(n); }, now: () => t });

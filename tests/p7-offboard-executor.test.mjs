@@ -1,6 +1,6 @@
 /* P7 offboarding executor on the SIMULATED directory. Evidence: [simulated] T0. Says nothing about real Entra/AD behaviour; it proves OUR logic against the failure modes we chose to simulate. */
 import test from "node:test"; import assert from "node:assert/strict";
-import { createMemoryStore } from "../lib/store/cas-store.mjs"; import { createSimDirectory } from "../lib/identity/directory-sim.mjs"; import { createOffboardExecutor } from "../lib/identity/offboard-executor.mjs";
+import { createMemoryStore } from "../lib/store/cas-store.mjs"; import { createSimDirectory } from "../lib/identity/directory-sim.mjs"; import { createOffboardExecutor } from "../lib/platform/id-offboard-executor.mjs";
 const T = "acme-corp", P = (personId, role, o = {}) => ({ personId, role, tenantId: T, active: true, ...o });
 const RQ = P("tech-1", "technician"), AP = P("lead-1", "lead"), SUB = (o = {}) => P("emp-9", "employee", { email: "emp9@acme.tn", directoryId: "u-9", synced: false, ...o });
 const mk = ({ lag = 0, allow = true, synced = false } = {}) => { let t = 1e9; const clock = { now: () => t, adv: (ms) => { t += ms; } }, store = createMemoryStore(), audit = []; let down = false;

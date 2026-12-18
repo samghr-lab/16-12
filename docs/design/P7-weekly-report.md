@@ -32,50 +32,54 @@
 
 ## 2026-12-18: building by simulation (owner order: "build the platform even without real experiments, simulation only")
 Rule kept: everything below is labelled **[simulated, T0]**; nothing is reported as real.
-- `lib/monitoring/telemetry.mjs` (Block 3, read-only): typed/bounded CPU, RAM, disk, uptime, services; thresholds warn/crit; stale device = warn/crit (silence is not health); tenant-scoped; synthetic vs agent source always shown.
-- `lib/monitoring/synthetic-fleet.mjs`: seeded load generator, source `synthetic` (500 devices tested).
+- `lib/platform/mon-telemetry.mjs` (Block 3, read-only): typed/bounded CPU, RAM, disk, uptime, services; thresholds warn/crit; stale device = warn/crit (silence is not health); tenant-scoped; synthetic vs agent source always shown.
+- `lib/platform/mon-synthetic-fleet.mjs`: seeded load generator, source `synthetic` (500 devices tested).
 - `tests/p7-telemetry.test.mjs` 7/7; mutation-checked (removing the history bound fails P7-T6).
 - NOT done: no HTTP route, no Device Agent probe that produces these numbers, no UI. Real values need the agent change (T1 test) and real devices (T2).
 
 ### Service Desk slice: SLA + alert to ticket (simulated, T0)
-- `lib/servicedesk/sla.mjs`: pure SLA clock (P1-P4 default targets, pending owner decision), ok / at_risk (75%) / breached, terminal states stop the clock, `nextActions` returns recommendations only.
-- `lib/monitoring/alert-tickets.mjs`: alert -> `native-desk.openRaw` (channel "Monitoring alert"), one open ticket per device+metric, crit=P1, warn=P3, priority raised without a duplicate, new ticket after close, text built only from typed numbers. `native-desk.mjs` untouched.
+- `lib/platform/sd-sla.mjs`: pure SLA clock (P1-P4 default targets, pending owner decision), ok / at_risk (75%) / breached, terminal states stop the clock, `nextActions` returns recommendations only.
+- `lib/platform/mon-alert-tickets.mjs`: alert -> `native-desk.openRaw` (channel "Monitoring alert"), one open ticket per device+metric, crit=P1, warn=P3, priority raised without a duplicate, new ticket after close, text built only from typed numbers. `native-desk.mjs` untouched.
 - `tests/p7-sla-alert-tickets.test.mjs` 6/6; mutation-checked (removing escalate fails S2). One test of mine was wrong (S2) and was corrected, not the code.
 - Not done: nothing yet CALLS nextActions on a schedule, no auto-assign, no notification channel, no UI, SLA stored per ticket not persisted (computed on demand), the other 7 ticket sources.
 
 ### SLA sweep (simulated, T0)
-- `lib/servicedesk/sla-sweep.mjs` is shaped as `core` for the EXISTING `createReconcileScheduler` (lease, back-off, per-company isolation, strict run audit reused, not rebuilt). Per ticket: SLA -> recommendations -> strict audit first, then act (audit down = no action). Breached L1 -> `desk.escalateForSla` (state machine decides); notices recorded once per ticket+action in an outbox, delivery retried independently.
+- `lib/platform/sd-sla-sweep.mjs` is shaped as `core` for the EXISTING `createReconcileScheduler` (lease, back-off, per-company isolation, strict run audit reused, not rebuilt). Per ticket: SLA -> recommendations -> strict audit first, then act (audit down = no action). Breached L1 -> `desk.escalateForSla` (state machine decides); notices recorded once per ticket+action in an outbox, delivery retried independently.
 - Small edits to non-frozen files: `lib/platform/native-desk.mjs` (+ `escalateForSla`), `lib/business/escalation.mjs` (+ reason `sla_breach`).
 - `tests/p7-sla-sweep.test.mjs` 7 tests; two mutations caught (delivery pass disabled; escalate disabled earlier). A real gap was found by my own test (undelivered notices were never retried) and fixed.
 - Full local suite on this tip: 1205 tests, 1199 pass, 0 fail, 6 skipped (Linux, pwsh 7; single run).
 - Not done: no trigger wired to run the scheduler, no real notification channel (outbox only), no auto-assign, no UI.
 
 ### Auto-assign (simulated, T0)
-- `lib/servicedesk/assign.mjs`: pure `pick` (active technician/lead only, not on leave; skill match beats load, then lowest open load, then stable id; P1 without a skilled person goes to a lead; nobody eligible = recorded "unassigned") and `createAssigner` (one assignment record per ticket, idempotent, replaces an assignee who went on leave, strict audit before write, ticket record untouched). Assignment grants no permission.
+- `lib/platform/sd-assign.mjs`: pure `pick` (active technician/lead only, not on leave; skill match beats load, then lowest open load, then stable id; P1 without a skilled person goes to a lead; nobody eligible = recorded "unassigned") and `createAssigner` (one assignment record per ticket, idempotent, replaces an assignee who went on leave, strict audit before write, ticket record untouched). Assignment grants no permission.
 - `tests/p7-assign.test.mjs` 6/6; mutation-checked (skill preference off, leave check off).
 - Not done: the roster is INJECTED; no adapter to the real person registry yet; nothing calls `assign` automatically (e.g. after `escalateForSla`); no UI; no fairness over time or working hours.
 
 ### Ticket intake, 8 sources (simulated, T0)
-- `lib/servicedesk/intake.mjs`: employee, technician, manager, ai, device monitoring, network monitoring, email, api through ONE intake. Actor comes from the authentication layer, not the payload; per-source allowed actors; text cleaned and bounded; no priority from requesters; dedupe (AI conversation, monitoring fault, Message-ID, API idempotency key); strict audit before the ticket; email without DKIM+(SPF or DMARC) pass or from an unknown sender is QUARANTINED (no ticket, listed for staff); machine mail (Auto-Submitted) is dropped to avoid loops.
+- `lib/platform/sd-intake.mjs`: employee, technician, manager, ai, device monitoring, network monitoring, email, api through ONE intake. Actor comes from the authentication layer, not the payload; per-source allowed actors; text cleaned and bounded; no priority from requesters; dedupe (AI conversation, monitoring fault, Message-ID, API idempotency key); strict audit before the ticket; email without DKIM+(SPF or DMARC) pass or from an unknown sender is QUARANTINED (no ticket, listed for staff); machine mail (Auto-Submitted) is dropped to avoid loops.
 - Declared mapping: "manager" = a lead acting for an employee (no manager role exists in the code).
 - `tests/p7-intake.test.mjs` 8/8; three mutations caught (DKIM check off, loop guard off, API tenant check off). My own bug found by the tests: the HTML-stripper deleted `<...>` from Message-ID; fixed with a separate id cleaner.
 - Not done: no real mail ingestion (IMAP/Graph mail is T3), no API gateway/keys, no network monitor feeding it, not wired to HTTP, no auto-assign/SLA call after intake, no UI.
 
 ### Service Desk wired end to end (simulated, T0)
-- `lib/servicedesk/desk-service.mjs` composes intake -> native desk -> SLA sweep -> assign (no new decision logic). `tick()` = SLA sweep then assignment of open L2 tickets; `core` plugs into the existing `createReconcileScheduler`.
+- `lib/platform/sd-service.mjs` composes intake -> native desk -> SLA sweep -> assign (no new decision logic). `tick()` = SLA sweep then assignment of open L2 tickets; `core` plugs into the existing `createReconcileScheduler`.
 - `tests/p7-desk-service.test.mjs` 7 tests: telemetry -> alert -> P1 ticket -> 16 min -> escalated -> lead notified -> assigned to the skilled technician; stability on repeated ticks; leave/unavailable; human P3 timing; audit-down fail closed; scheduler + 300-device synthetic fleet deduplicated; P1 with no skilled person and no lead stays unassigned. One mutation caught (assigning L1 tickets).
 - Two of my first-draft tests were wrong (roster without a skilled person for a P1); the code followed the rule; tests fixed.
 - All P7 tests together: 47 pass / 0 fail (T0). Not run on Windows (no platform file touched here beyond the earlier native-desk/escalation edits, full suite was green then).
 - Still not done: HTTP routes and UI for this desk, the real person-registry roster, a real scheduler trigger, real notification channel, recurring-problem report, Identity block, the Device Agent probe that produces telemetry.
 
 ### Recurring-problem report (simulated, T0)
-- `lib/servicedesk/recurring.mjs`: pure, read-only. Same device+category >= 3 tickets in 30 days = recurring; same category on >= 5 DIFFERENT devices = widespread (pointer to a common cause, not proof). Frequency only: no cause, no prediction; output has ids and counts only (no free text). Thresholds are defaults for the owner to decide.
+- `lib/platform/sd-recurring.mjs`: pure, read-only. Same device+category >= 3 tickets in 30 days = recurring; same category on >= 5 DIFFERENT devices = widespread (pointer to a common cause, not proof). Frequency only: no cause, no prediction; output has ids and counts only (no free text). Thresholds are defaults for the owner to decide.
 - `tests/p7-recurring.test.mjs` 6/6 incl. real native-desk records with closed tickets; one mutation caught (widespread counting tickets instead of devices). Test R5 found a real nondeterminism (ticket id order followed input order); fixed.
 - Not done: no route, no UI, no scheduled delivery.
 
 ### Identity block, part 1: offboarding executor on a SIMULATED directory (T0)
 - `lib/identity/directory-sim.mjs`: in-memory stand-in for Entra/AD, every result `kind:"simulated"`. Failure modes chosen on purpose: read-after-write lag, throttling, outage per source, and the hybrid rule (a synced account disabled in Entra is reverted by the next sync cycle).
-- `lib/identity/offboard-executor.mjs`: executes the EXISTING contract `lib/business/offboarding.mjs` (unchanged): `verifyRequest`, steps in order, each step recorded ONLY from a read-back at the source; strict audit before every action; no run without an injected `authorize` (approval + permit); resumable and idempotent; leftover access gives `incomplete_handover`; the 1 h access-token residual is returned, "no active sessions" is never claimed; synced accounts are disabled in AD.
+- `lib/platform/id-offboard-executor.mjs`: executes the EXISTING contract `lib/business/offboarding.mjs` (unchanged): `verifyRequest`, steps in order, each step recorded ONLY from a read-back at the source; strict audit before every action; no run without an injected `authorize` (approval + permit); resumable and idempotent; leftover access gives `incomplete_handover`; the 1 h access-token residual is returned, "no active sessions" is never claimed; synced accounts are disabled in AD.
 - `tests/p7-offboard-executor.test.mjs` 7/7; three mutations caught (always-Entra, authorize removed, read-back not required).
 - Realism Gap Register: Entra/Graph and AD rows stay "not run". A simulated directory is NOT evidence about Entra or AD; real behaviour (token lifetime, CAE, sync timing, Graph throttling) is T2/T3.
 - Not done: no real connector, no Graph/LDAP code, no HTTP route/UI, the permit/approval service is only an injected callback here, directory import/sync and anomaly detection are next.
+
+### Correction: edition-boundary guard (found by the full suite, not by my P7 tests)
+- `tests/edition-boundary.test.mjs` (unchanged guard) failed on my previous commits: files outside `lib/business/` and `lib/platform/` may not reach Business modules, and `desk-service` and `offboard-executor` did. I had only run the P7 tests plus the full suite BEFORE those files existed; the earlier "1205 / 0 fail" does not cover them.
+- Fix: all Service Desk, monitoring and offboarding-executor modules now live in `lib/platform/` (the Business composition layer), flat names `sd-*`, `mon-*`, `id-offboard-executor`. `lib/identity/directory-sim.mjs` stays in `lib/identity/` (nothing Business imports it). The guard was not modified.

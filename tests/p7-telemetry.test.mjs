@@ -1,9 +1,9 @@
 /* P7 telemetry. Evidence: [simulated] T0, memory store, synthetic fleet. Proves logic only; says nothing about real devices or Windows. */
 import test from "node:test"; import assert from "node:assert/strict";
 import { createMemoryStore } from "../lib/store/cas-store.mjs";
-import { createTelemetryService, sanitizeTelemetry, evaluate } from "../lib/monitoring/telemetry.mjs";
+import { createTelemetryService, sanitizeTelemetry, evaluate } from "../lib/platform/mon-telemetry.mjs";
 import { scopedStore } from "../lib/store/tenant-store.mjs";
-import { feed, syntheticDeviceId } from "../lib/monitoring/synthetic-fleet.mjs";
+import { feed, syntheticDeviceId } from "../lib/platform/mon-synthetic-fleet.mjs";
 const D1 = "dv_" + "a".repeat(32), T = "acme-corp";
 const mk = (o = {}) => { let t = 1_000_000; const clock = { now: () => t, adv: (m) => { t += m * 60_000; } }; const audit = []; const s = createTelemetryService({ store: createMemoryStore(), now: clock.now, audit: (e) => audit.push(e), ...o }); return { s, clock, audit }; };
 test("P7-T1 sanitize: unknown keys, out-of-range, wrong types and hostile service names are dropped", () => {

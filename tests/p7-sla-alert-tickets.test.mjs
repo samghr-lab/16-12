@@ -1,7 +1,7 @@
 /* P7 SLA + alert->ticket. Evidence: [simulated] T0, memory store, native desk in-process. */
 import test from "node:test"; import assert from "node:assert/strict";
 import { createMemoryStore } from "../lib/store/cas-store.mjs"; import { createNativeDesk } from "../lib/platform/native-desk.mjs";
-import { slaStatus, nextActions, SLA_DEFAULTS } from "../lib/servicedesk/sla.mjs"; import { createAlertTickets } from "../lib/monitoring/alert-tickets.mjs";
+import { slaStatus, nextActions, SLA_DEFAULTS } from "../lib/platform/sd-sla.mjs"; import { createAlertTickets } from "../lib/platform/mon-alert-tickets.mjs";
 const T = "acme-corp", D = "dv_" + "b".repeat(32), MIN = 60_000;
 const mk = () => { let t = 10_000_000; const store = createMemoryStore(), now = () => t; const desk = createNativeDesk({ store, tenantId: T, now, policy: undefined, classify: () => ({ allowed: false }) }); const audit = []; return { store, desk, at: createAlertTickets({ store, tenantId: T, desk, now, audit: (e) => audit.push(e) }), audit, adv: (m) => { t += m * MIN; }, now }; };
 test("P7-S1 SLA clock: ok -> at_risk at 75% -> breached; response met once handled; terminal stops the clock", () => {

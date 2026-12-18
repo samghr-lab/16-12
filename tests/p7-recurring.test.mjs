@@ -1,6 +1,6 @@
 /* P7 recurring-problem report. Evidence: [simulated] T0, hand-made tickets. Counts only; says nothing about real causes. */
 import test from "node:test"; import assert from "node:assert/strict";
-import { recurringReport } from "../lib/servicedesk/recurring.mjs";
+import { recurringReport } from "../lib/platform/sd-recurring.mjs";
 const DAY = 86_400_000, NOW = Date.parse("2026-12-18T12:00:00Z"), at = (d) => new Date(NOW - d * DAY).toISOString();
 let n = 0; const t = (deviceId, category, d) => ({ id: ++n, deviceId, category, createdAt: at(d), summary: "free text <x>" });
 test("P7-R1 same device + category >= 3 in the window is recurring; 2 is not; other category / other device do not mix", () => {
