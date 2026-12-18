@@ -60,3 +60,10 @@ Rule kept: everything below is labelled **[simulated, T0]**; nothing is reported
 - Declared mapping: "manager" = a lead acting for an employee (no manager role exists in the code).
 - `tests/p7-intake.test.mjs` 8/8; three mutations caught (DKIM check off, loop guard off, API tenant check off). My own bug found by the tests: the HTML-stripper deleted `<...>` from Message-ID; fixed with a separate id cleaner.
 - Not done: no real mail ingestion (IMAP/Graph mail is T3), no API gateway/keys, no network monitor feeding it, not wired to HTTP, no auto-assign/SLA call after intake, no UI.
+
+### Service Desk wired end to end (simulated, T0)
+- `lib/servicedesk/desk-service.mjs` composes intake -> native desk -> SLA sweep -> assign (no new decision logic). `tick()` = SLA sweep then assignment of open L2 tickets; `core` plugs into the existing `createReconcileScheduler`.
+- `tests/p7-desk-service.test.mjs` 7 tests: telemetry -> alert -> P1 ticket -> 16 min -> escalated -> lead notified -> assigned to the skilled technician; stability on repeated ticks; leave/unavailable; human P3 timing; audit-down fail closed; scheduler + 300-device synthetic fleet deduplicated; P1 with no skilled person and no lead stays unassigned. One mutation caught (assigning L1 tickets).
+- Two of my first-draft tests were wrong (roster without a skilled person for a P1); the code followed the rule; tests fixed.
+- All P7 tests together: 47 pass / 0 fail (T0). Not run on Windows (no platform file touched here beyond the earlier native-desk/escalation edits, full suite was green then).
+- Still not done: HTTP routes and UI for this desk, the real person-registry roster, a real scheduler trigger, real notification channel, recurring-problem report, Identity block, the Device Agent probe that produces telemetry.
