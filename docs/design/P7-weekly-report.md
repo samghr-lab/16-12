@@ -54,3 +54,9 @@ Rule kept: everything below is labelled **[simulated, T0]**; nothing is reported
 - `lib/servicedesk/assign.mjs`: pure `pick` (active technician/lead only, not on leave; skill match beats load, then lowest open load, then stable id; P1 without a skilled person goes to a lead; nobody eligible = recorded "unassigned") and `createAssigner` (one assignment record per ticket, idempotent, replaces an assignee who went on leave, strict audit before write, ticket record untouched). Assignment grants no permission.
 - `tests/p7-assign.test.mjs` 6/6; mutation-checked (skill preference off, leave check off).
 - Not done: the roster is INJECTED; no adapter to the real person registry yet; nothing calls `assign` automatically (e.g. after `escalateForSla`); no UI; no fairness over time or working hours.
+
+### Ticket intake, 8 sources (simulated, T0)
+- `lib/servicedesk/intake.mjs`: employee, technician, manager, ai, device monitoring, network monitoring, email, api through ONE intake. Actor comes from the authentication layer, not the payload; per-source allowed actors; text cleaned and bounded; no priority from requesters; dedupe (AI conversation, monitoring fault, Message-ID, API idempotency key); strict audit before the ticket; email without DKIM+(SPF or DMARC) pass or from an unknown sender is QUARANTINED (no ticket, listed for staff); machine mail (Auto-Submitted) is dropped to avoid loops.
+- Declared mapping: "manager" = a lead acting for an employee (no manager role exists in the code).
+- `tests/p7-intake.test.mjs` 8/8; three mutations caught (DKIM check off, loop guard off, API tenant check off). My own bug found by the tests: the HTML-stripper deleted `<...>` from Message-ID; fixed with a separate id cleaner.
+- Not done: no real mail ingestion (IMAP/Graph mail is T3), no API gateway/keys, no network monitor feeding it, not wired to HTTP, no auto-assign/SLA call after intake, no UI.
