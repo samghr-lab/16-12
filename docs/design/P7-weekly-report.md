@@ -29,3 +29,10 @@
 - Register updates per change.
 
 **Not merged:** PR #9 (roadmap + register), PR #1 (import to main). `main` untouched.
+
+## 2026-12-18: building by simulation (owner order: "build the platform even without real experiments, simulation only")
+Rule kept: everything below is labelled **[simulated, T0]**; nothing is reported as real.
+- `lib/monitoring/telemetry.mjs` (Block 3, read-only): typed/bounded CPU, RAM, disk, uptime, services; thresholds warn/crit; stale device = warn/crit (silence is not health); tenant-scoped; synthetic vs agent source always shown.
+- `lib/monitoring/synthetic-fleet.mjs`: seeded load generator, source `synthetic` (500 devices tested).
+- `tests/p7-telemetry.test.mjs` 7/7; mutation-checked (removing the history bound fails P7-T6).
+- NOT done: no HTTP route, no Device Agent probe that produces these numbers, no UI. Real values need the agent change (T1 test) and real devices (T2).
