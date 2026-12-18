@@ -90,3 +90,9 @@ Rule kept: everything below is labelled **[simulated, T0]**; nothing is reported
 - `tests/p7-id-sync.test.mjs` 6/6; three mutations caught (shrink guard, MFA rule, proposal gate). Boundary guard passes (15/15 with it).
 - Thresholds and the privileged-role list are defaults for the owner to decide. Real Entra data (sign-in activity needs Graph permissions and licences, MFA registration state needs separate APIs) is T3 and untested; "prediction" is NOT claimed: these are plain rules.
 - Not done: no route/UI, no scheduled run, proposals do not create tickets yet, no Graph/LDAP connector.
+
+### Ops HTTP surface (simulated services, T0)
+- `lib/platform/ops-http.mjs`: pure handler like `desk-http.mjs`, injected `authorize` and `opsFor`. Routes: POST intake (sources employee/technician/manager only, bounded by the session role), GET fleet / recurring / quarantine / ticket status (staff), POST tick and identity sync, GET identity last (lead only). Tenant always from the session; fixed error codes; 500 never leaks messages; fleet rows always carry `source` (synthetic vs agent).
+- NOT wired into `app.mjs` on purpose: the only data today is simulated, and a simulated feed must not be reachable in a production composition without a reviewed decision. Wiring is an owner decision.
+- `tests/p7-ops-http.test.mjs` 7/7; 3 of 4 mutations caught (staff gate, lead gate, 503 mapping). The 4th (removing the HTTP-level source whitelist) SURVIVED because the intake service enforces the same rule one layer down (still 403): two layers by design, so the HTTP-level check is not independently proven.
+- Not tested: real sessions, CSRF/Origin (that lives in `sessionAuthorizer`, reused unchanged when wired), browser, a socket, load.
