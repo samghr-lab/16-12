@@ -42,3 +42,10 @@ Rule kept: everything below is labelled **[simulated, T0]**; nothing is reported
 - `lib/monitoring/alert-tickets.mjs`: alert -> `native-desk.openRaw` (channel "Monitoring alert"), one open ticket per device+metric, crit=P1, warn=P3, priority raised without a duplicate, new ticket after close, text built only from typed numbers. `native-desk.mjs` untouched.
 - `tests/p7-sla-alert-tickets.test.mjs` 6/6; mutation-checked (removing escalate fails S2). One test of mine was wrong (S2) and was corrected, not the code.
 - Not done: nothing yet CALLS nextActions on a schedule, no auto-assign, no notification channel, no UI, SLA stored per ticket not persisted (computed on demand), the other 7 ticket sources.
+
+### SLA sweep (simulated, T0)
+- `lib/servicedesk/sla-sweep.mjs` is shaped as `core` for the EXISTING `createReconcileScheduler` (lease, back-off, per-company isolation, strict run audit reused, not rebuilt). Per ticket: SLA -> recommendations -> strict audit first, then act (audit down = no action). Breached L1 -> `desk.escalateForSla` (state machine decides); notices recorded once per ticket+action in an outbox, delivery retried independently.
+- Small edits to non-frozen files: `lib/platform/native-desk.mjs` (+ `escalateForSla`), `lib/business/escalation.mjs` (+ reason `sla_breach`).
+- `tests/p7-sla-sweep.test.mjs` 7 tests; two mutations caught (delivery pass disabled; escalate disabled earlier). A real gap was found by my own test (undelivered notices were never retried) and fixed.
+- Full local suite on this tip: 1205 tests, 1199 pass, 0 fail, 6 skipped (Linux, pwsh 7; single run).
+- Not done: no trigger wired to run the scheduler, no real notification channel (outbox only), no auto-assign, no UI.
