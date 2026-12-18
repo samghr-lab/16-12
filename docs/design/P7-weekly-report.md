@@ -20,7 +20,12 @@
 - Entra/Graph: T3, no tenant yet; OIDC client is simulated only.
 - Single green runs are not proof against flakiness (S5 flickers were seen by the other Claude).
 
+**Checked, already covered (no new code needed)**
+- S6 audit-before-action: `S5-10` (no durable audit -> nothing queued, no execution request leaves). Code: `orders.mjs` strict audit before `order_delivered`.
+- S3 replay / revoked / wrong-device: `S5-02`, `S5-06`, `S5-07` (T0) plus W7-3/W7-3b on real Windows (T1).
+
 **Remaining in round 1**
-- S6 audit-before-action for device orders; S3 cross-device replay/revocation tests; telemetry via watch report; register updates per change.
+- Telemetry (CPU/RAM/disk/services): the watch report today accepts only 6 fixed kinds (apipa, disk_low, smart_bad, spooler_stopped, tuntrust_down, apipa_self_heal). New metrics need a new read-only probe design plus an agent change; to be proposed before coding.
+- Register updates per change.
 
 **Not merged:** PR #9 (roadmap + register), PR #1 (import to main). `main` untouched.
