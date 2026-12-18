@@ -83,3 +83,10 @@ Rule kept: everything below is labelled **[simulated, T0]**; nothing is reported
 ### Correction: edition-boundary guard (found by the full suite, not by my P7 tests)
 - `tests/edition-boundary.test.mjs` (unchanged guard) failed on my previous commits: files outside `lib/business/` and `lib/platform/` may not reach Business modules, and `desk-service` and `offboard-executor` did. I had only run the P7 tests plus the full suite BEFORE those files existed; the earlier "1205 / 0 fail" does not cover them.
 - Fix: all Service Desk, monitoring and offboarding-executor modules now live in `lib/platform/` (the Business composition layer), flat names `sd-*`, `mon-*`, `id-offboard-executor`. `lib/identity/directory-sim.mjs` stays in `lib/identity/` (nothing Business imports it). The guard was not modified.
+
+### Identity block, part 2: directory import and anomaly detection (simulated, T0)
+- `lib/platform/id-sync.mjs`: READ-ONLY and PROPOSAL-ONLY. Matching by directory id then email (duplicate emails are never auto-matched, reported). Proposals: create_person, review_missing_account, review_disabled_account. Explainable rules, each with the numbers that triggered it: dormant (90/180 days), never signed in, privileged role without MFA, orphaned account, offboarded-but-still-enabled, admin burst. No free text from the directory reaches the output.
+- Outage guard: an empty or collapsed directory (an outage looks like that) gives `suspicious_shrink` and NO review proposals, so a Graph failure can never propose deprovisioning everyone. Audit is strict; source errors are reported.
+- `tests/p7-id-sync.test.mjs` 6/6; three mutations caught (shrink guard, MFA rule, proposal gate). Boundary guard passes (15/15 with it).
+- Thresholds and the privileged-role list are defaults for the owner to decide. Real Entra data (sign-in activity needs Graph permissions and licences, MFA registration state needs separate APIs) is T3 and untested; "prediction" is NOT claimed: these are plain rules.
+- Not done: no route/UI, no scheduled run, proposals do not create tickets yet, no Graph/LDAP connector.
