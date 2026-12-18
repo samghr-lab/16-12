@@ -49,3 +49,8 @@ Rule kept: everything below is labelled **[simulated, T0]**; nothing is reported
 - `tests/p7-sla-sweep.test.mjs` 7 tests; two mutations caught (delivery pass disabled; escalate disabled earlier). A real gap was found by my own test (undelivered notices were never retried) and fixed.
 - Full local suite on this tip: 1205 tests, 1199 pass, 0 fail, 6 skipped (Linux, pwsh 7; single run).
 - Not done: no trigger wired to run the scheduler, no real notification channel (outbox only), no auto-assign, no UI.
+
+### Auto-assign (simulated, T0)
+- `lib/servicedesk/assign.mjs`: pure `pick` (active technician/lead only, not on leave; skill match beats load, then lowest open load, then stable id; P1 without a skilled person goes to a lead; nobody eligible = recorded "unassigned") and `createAssigner` (one assignment record per ticket, idempotent, replaces an assignee who went on leave, strict audit before write, ticket record untouched). Assignment grants no permission.
+- `tests/p7-assign.test.mjs` 6/6; mutation-checked (skill preference off, leave check off).
+- Not done: the roster is INJECTED; no adapter to the real person registry yet; nothing calls `assign` automatically (e.g. after `escalateForSla`); no UI; no fairness over time or working hours.
