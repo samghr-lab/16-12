@@ -65,3 +65,11 @@ Environment: GitHub `windows-2025` (real Windows Server 2025, Windows PowerShell
 | Restore point | T1 | earlier run: failed on runner (real result, unchanged) | earlier CI log | VM snapshot test needs T2 |
 
 T0 contract scans (`tests/p7-agent-contract.test.mjs`, 6 tests, mutation-checked) prove source properties only (no `iex`, no EncodedCommand, one guarded `[scriptblock]::Create`, no listeners); they are not behaviour on Windows.
+
+### Evidence links (added 2026-12-19, review finding: "logs" was not reviewable)
+GitHub Actions runs on commit `1a8d572` of branch `p7/resident-agent` (Windows Server 2025, PS 5.1), job logs readable with `gh api repos/samghr-lab/16-12/actions/runs/<id>/jobs`:
+- `s5-windows` (W1..W3, 17 PASS): https://github.com/samghr-lab/16-12/actions/runs/50391597600
+- `s5-windows-p4567` (phases 4-7 + hardening: 35 PASS, 2 BLOCKED W4-5, 4 NOT_RUN incl. W8-3 WDAC/EDR/domain; the W7-2/4/5 NOT_RUN lines are in the phase script and PASS in the hardening script of the same run): https://github.com/samghr-lab/16-12/actions/runs/50391597602
+- `s5-windows-telemetry` (collector under PS 5.1, 8 PASS): https://github.com/samghr-lab/16-12/actions/runs/50391597695
+- `windows-package` (full Node suite on Windows): https://github.com/samghr-lab/16-12/actions/runs/50391899726 (commit `5125913`)
+Artifacts (`s5-evidence-windows-2025`, `s5-telemetry-evidence-windows-2025`) are retained 14 days; the Claude sandbox could not download them, so values were read from the logs only.
