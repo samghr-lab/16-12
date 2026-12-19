@@ -28,6 +28,8 @@ switch($t_case.op){
  'savedev' { $t_d=Join-Path $t_case.dir ([guid]::NewGuid().ToString('N')); New-Item -ItemType Directory -Force -Path $t_d | Out-Null; $t_res=@(); foreach($t_id in $t_case.ids){ $t_s=Save-VdDeviceId $t_d $t_id; $t_g=Get-VdStoredDeviceId $t_d; $t_res+=,@{saved=$t_s;stored=$t_g.id;ok=$t_g.ok;leftover=(Test-Path -LiteralPath (Join-Path $t_d 'device-id.txt.tmp'))} }; $t_out.results=$t_res }
  'telemetry' { $t_key=[System.Security.Cryptography.ECDsa]::Create([System.Security.Cryptography.ECCurve]::CreateFromFriendlyName('nistP256')); $t_cfg=[pscustomobject]@{deviceId=[string]$t_case.deviceId;platformUrl=[string]$t_case.url}
    $t_f=$t_case.facts; if($t_case.emptyFacts){ $t_f=@{} }; $t_out.sent=(Send-VdTelemetry $t_cfg $t_key $t_f); $t_out.publicKeyPem=(Get-PublicKeyPem $t_key); $t_c=Get-VdTelemetry; $t_out.collectedType=$t_c.GetType().Name; $t_out.collectedKeys=@($t_c.Keys) }
+ 'inventory' { $t_key=[System.Security.Cryptography.ECDsa]::Create([System.Security.Cryptography.ECCurve]::CreateFromFriendlyName('nistP256')); $t_cfg=[pscustomobject]@{deviceId=[string]$t_case.deviceId;platformUrl=[string]$t_case.url}
+   $t_f=$t_case.facts; if($t_case.emptyFacts){ $t_f=@{} }; $t_out.sent=(Send-VdInventory $t_cfg $t_key $t_f); $t_out.publicKeyPem=(Get-PublicKeyPem $t_key); $t_c=Get-VdInventory; $t_out.collectedType=$t_c.GetType().Name; $t_out.collectedKeys=@($t_c.Keys); $t_out.safe1=(ConvertTo-VdSafeText "a`tb<script>`"x`" ok"); $t_out.safe2=(ConvertTo-VdSafeText ('z'*200)); $t_out.safe3=(ConvertTo-VdSafeText '   ') }
  default { throw 'bad op' }
 }
 $t_out | ConvertTo-Json -Depth 8 -Compress

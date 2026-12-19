@@ -44,7 +44,7 @@ T2("P7-D5 nothing to send -> nothing sent (no empty request); a platform that is
   if (process.platform !== "win32") assert.equal((await drive({ op: "telemetry", deviceId: DEV, url: "http://127.0.0.1:9", facts: { cpu_pct: 1 } })).collectedKeys.length, 0, "on Linux there is no CIM: nothing is invented");
 });
 test("P7-D6 static: the telemetry code is read-only and local: no Invoke-Expression, no new network client, no write cmdlet, only the four fixed service names; the cycle wraps it so a failure cannot stop the claim", () => {
-  const a = fs.readFileSync(path.join(ROOT, "agent/device/VeloDesk-DeviceAgent.ps1"), "utf8"), t = a.slice(a.indexOf("# ---------- telemetry (P7)"), a.indexOf("# ---------- secure update")).replace(/#.*$/gm, "");
+  const a = fs.readFileSync(path.join(ROOT, "agent/device/VeloDesk-DeviceAgent.ps1"), "utf8"), t = a.slice(a.indexOf("# ---------- telemetry (P7)"), a.indexOf("# ---------- hardware inventory (P7)")).replace(/#.*$/gm, "");
   assert.ok(t.length > 500); assert.doesNotMatch(t, /Invoke-Expression|\biex\b|Start-Process|Set-|New-|Remove-|Stop-Service|Restart-|Invoke-WebRequest|Invoke-RestMethod|TcpClient|HttpListener|\[scriptblock\]/i);
   assert.match(t, /\$TelemetryServices=@\('Spooler','Dnscache','W32Time','WinDefend'\)/); assert.doesNotMatch(t, /\[double\]\[math\]|\.\d+\)/); assert.match(a, /try\{ \[void\]\(Send-VdTelemetry \$cfg \$key \(Get-VdTelemetry\)\) \}catch\{\}/);
   const cyc = a.slice(a.indexOf("function Invoke-VdCycle")); assert.ok(cyc.indexOf("Send-VdTelemetry") < cyc.indexOf("/api/device/claim"), "telemetry goes before claim and can never block it");

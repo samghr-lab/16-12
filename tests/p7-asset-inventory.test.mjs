@@ -17,8 +17,7 @@ test("P7-J1 inventory merges registry + owner + telemetry + open tickets; worst 
 });
 test("P7-J2 honesty: device-reported fields are labelled self-reported/unattested; the note says it is enrolled devices only; no public key or token ever appears", async () => {
   const w = world(); const id = await w.enroll("self", "laptop-9", "22631"); const r = await w.inv.list(T), row = r.devices[0];
-  assert.equal(row.keyStorageAttested, false); assert.equal(row.state, "pending"); assert.match(r.note, /enrolled devices only/); assert.match(r.note, /self-reported/); assert.ok(r.summary.byKeyStorageSelfReported.software === 1);
-  assert.doesNotMatch(JSON.stringify(r), /BEGIN PUBLIC KEY|publicKeyPem|tokenRef|fingerprint/); assert.equal(row.deviceId, id);
+  assert.ok(!("keyStorage" in row) && !("keyStorageAttested" in row), "key-storage claims are not exposed (guard S5-K2)"); assert.equal(row.state, "pending"); assert.match(r.note, /enrolled devices only/); assert.match(r.note, /self-reported/); assert.doesNotMatch(JSON.stringify(r), /BEGIN PUBLIC KEY|publicKeyPem|tokenRef|fingerprint/); assert.equal(row.deviceId, id);
 });
 test("P7-J3 tenant isolation and bad tenant: another company sees nothing; malformed id is refused", async () => {
   const w = world(); await w.enroll("managed", "pc-01"); assert.equal((await w.inv.list("other-co")).devices.length, 0); assert.deepEqual(await w.inv.list("x"), { ok: false, error: "bad_tenant" }); assert.equal((await w.inv.list(T)).devices.length, 1);
