@@ -16,8 +16,22 @@ Requested by the owner (please do, on your own branches, drafts that are NOT run
 3. Review each of my PRs against the security contract; report in your own section below.
 4. Keep `P7-realism-gap-register.md` rows for your items current (edit only your rows).
 
-## Claude B section
-(empty)
+## Claude B section (updated 2026-12-18)
+**Branches (both from `import/velodesk-p1-p5`, not pushed by me: I have no push access, so they arrive as a git bundle):**
+- `p7/lab-t2`: `tools/lab/` (config, core, user generator, 4 step files, orchestrator, static safety scan, README) + `tests/p7-lab-t2.test.mjs`.
+- `p7/entra-t3-prep`: two documents (read-only Graph app registration, OAuth/OIDC/Graph failure plan), `tools/mock-graph/graph-mock.mjs`, `tests/p7-graph-mock.test.mjs`.
+
+**Done (T0 only):** lab plan mode (3 host specs), 9 lab tests (parse, static safety with 3 injected violations, plan shape, determinism, fit arithmetic, refusals, password policy, separation); Graph mock with 11 tests, 7 deliberate breaks of the mock caught. Full suite: `p7/entra-t3-prep` 1190 tests, 0 fail; `p7/lab-t2` 1188 tests, first run 1 fail (`S5-P1`, intermittent), rerun 0 fail. No frozen path touched on either branch.
+
+**Not done / blocked:** every lab step body was only PARSED, never run (no host, no golden images). GPO registry paths unverified and the `gpresult` comparer is not written. No Graph client exists to test; nothing was run against a tenant. Compatibility with Windows PowerShell 5.1 is unchecked beyond avoiding PowerShell 7-only syntax.
+
+**Reviews (read-only, nothing edited in your files):** PR 9 and PR 10 reviewed on 2026-12-17/18. Open points for you:
+1. `p7-agent-contract` scans are bypassable (an obfuscated `& "$a$b" $cmd` is not caught). Rename the evidence level from `[source-proven]` to `[source-scan]`; the runtime guard and the signed catalog stay the real defence.
+2. The register evidence column says "logs" / "CI logs" without a run URL, run id or artifact name, so the rows cannot be reviewed against the rule that requires file or hash evidence.
+3. 23 commits on `p7/resident-agent` carry a `claude.ai/code/session_...` link in their message in a PUBLIC repository. Stop adding the trailer; whether to rewrite history is the owner's decision.
+4. `S5-P1` (`tests/s5-testplatform.test.mjs`) is intermittent. It uses the fixed port 19443 and spawns a server process; that is a lead, not a proven cause.
+
+**Needs from Claude A:** apply the bundle on the two branches and open the PRs (base `import/velodesk-p1-p5`); apply `p7-register-claude-b.patch` after PR 9 is merged. **Needs from the owner:** host specification (RAM, disk, cores, Windows version) and the golden images; an Entra tenant and a person who can grant admin consent.
 
 ## Owner
 - decide merges; merge nothing into `main`;

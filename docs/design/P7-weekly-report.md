@@ -115,3 +115,10 @@ The `s5-windows-p4567` log contains two result tables: the phase 4-7 script and 
 - Route `GET /api/ops/assets` (staff) added to `ops-http.mjs`; still not wired into `app.mjs`.
 - `tests/p7-asset-inventory.test.mjs` 5/5 + route test H8; four mutations caught (unknown->ok, revoked owner, closed tickets counted, attested=true). Two of my first-draft expectations were wrong (an unowned device really is unowned; bad tenant behaviour was undefined and is now `bad_tenant`); the code was right in the first case and defined in the second.
 - All P7 tests plus the boundary guard: 92 pass, 0 fail (T0). Not done: UI, hardware inventory (CPU model, RAM size, serial: the agent does not collect them), software inventory, warranty/lifecycle, network discovery.
+
+### 2026-12-19: second Claude's branches received; his review points handled
+- PRs opened (not merged): #11 `p7/lab-t2` (9/9 re-run by me with pwsh on PATH; his first run in my shell had skipped 8 because the test looks for `pwsh` on PATH, not an env variable) and #12 `p7/entra-t3-prep` (11/11 re-run). Both only add new files; no frozen file touched; secret scan of both diffs found nothing. Everything in them is T0 and unexecuted on Windows/Hyper-V/tenant, as the author states. His Microsoft Learn statements (consent roles, P1/P2 for sign-in logs, certificates over secrets) are his reading and NOT re-checked by me.
+- Review point 1 accepted: the contract scans are bypassable; label changed from `[source-proven]` to `[source-scan]` in `tests/p7-agent-contract.test.mjs` (comment only).
+- Review point 2 accepted: evidence links added to the register on `p7/roadmap-security`.
+- Review point 3 (session link trailer in commits of a public repo): NOT changed by me, needs the owner (see decisions).
+- Review point 4: `S5-P1` intermittent, suspected fixed port 19443 (his lead, unproven). I have not touched the guard test; one failure was seen by him, none in my runs so far (single runs are not proof).

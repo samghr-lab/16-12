@@ -1,4 +1,4 @@
-/* P7 security contract S1/S2 as source scans over every agent script (evidence level: [source-proven], T0; says nothing about runtime on Windows).
+/* P7 security contract S1/S2 as source scans over every agent script (evidence level: [source-scan], T0; a text scan, NOT a proof: an obfuscated call such as `& "$a$b" $cmd` is not caught (reviewer finding, 2026-12-19). The real defences are the runtime guard Get-StepTool and the signed catalog; says nothing about runtime on Windows).
    S1 no free-form command from the network: no Invoke-Expression/iex, no -EncodedCommand; the ONE dynamic scriptblock is Invoke-VdStep, which refuses any step that Get-StepTool does not map.
    S2 outbound only: the agents never open a listening socket (no HttpListener/TcpListener/Start-Listen). Outbound TcpClient in a probe is allowed. */
 import test from "node:test"; import assert from "node:assert/strict"; import fs from "node:fs"; import path from "node:path";
