@@ -46,3 +46,10 @@ test("P7-H7 internal failures never leak: a throwing service gives 500 internal_
   const api = createOpsApi({ authorize: async () => ({ ok: true, tenantId: T, actor: "it_approver", personId: "l" }), opsFor: () => ({ sd: { desk: { list: async () => { throw new Error("secret path /etc/x"); } } } }) });
   const r = await api({ method: "GET", path: "/api/ops/recurring", headers: {} }); assert.equal(r.status, 500); assert.deepEqual(JSON.parse(r.body), { error: "internal_error" });
 });
+test("P7-H8 assets: staff only; employee 403; the inventory result is returned as is (self-reported note included); a missing inventory service is a 500 not a leak", async () => {
+  const inv = { list: async (t) => ({ ok: true, note: "enrolled devices only; hostname, osBuild and keyStorage are self-reported by the device", summary: { total: 0 }, devices: [], t }) };
+  const api = createOpsApi({ authorize: async (r) => ({ ok: true, tenantId: T, actor: r.headers["x-a"], personId: "p" }), opsFor: () => ({ inventory: inv }) });
+  const get = async (a) => { const r = await api({ method: "GET", path: "/api/ops/assets", headers: { "x-a": a } }); return { status: r.status, body: JSON.parse(r.body) }; };
+  assert.equal((await get("employee")).status, 403); const ok = await get("l2_engineer"); assert.equal(ok.status, 200); assert.equal(ok.body.t, T); assert.match(ok.body.note, /self-reported/);
+  const bad = createOpsApi({ authorize: async () => ({ ok: true, tenantId: T, actor: "it_approver", personId: "p" }), opsFor: () => ({}) }); assert.equal((await bad({ method: "GET", path: "/api/ops/assets", headers: {} })).status, 500);
+});
