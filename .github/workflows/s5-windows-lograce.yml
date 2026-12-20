@@ -30,10 +30,11 @@ jobs:
         shell: powershell
         run: |
           .\tools\win-vm-test\Run-LogRace.ps1 -Repo "$env:GITHUB_WORKSPACE" -Evidence "$env:RUNNER_TEMP\vd\ev-lr"
+          .\tools\win-vm-test\Run-LogRace.ps1 -Repo "$env:GITHUB_WORKSPACE" -Evidence "$env:RUNNER_TEMP\vd\ev-lr2" -NoReader
       - name: Show results
         if: always()
         shell: powershell
-        run: Get-Content "$env:RUNNER_TEMP\vd\ev-lr\summary.txt" -ErrorAction SilentlyContinue
+        run: Get-Content "$env:RUNNER_TEMP\vd\ev-lr\summary.txt" -ErrorAction SilentlyContinue; Get-Content "$env:RUNNER_TEMP\vd\ev-lr2\summary.txt" -ErrorAction SilentlyContinue
       - uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
         if: always()
         with:
