@@ -436,6 +436,48 @@ function Invoke-VdApi($Cfg,$Key,[string]$Path,$BodyObj,[int]$MaxBytes=65536){
  return @{ok=($r.status -eq 200);status=[int]$r.status;json=$j}
 }
 
+# ---------- telemetry (P7): fixed READ-ONLY local reads; nothing from the server is executed; an unreadable value is omitted, never guessed ----------
+$TelemetryServices=@('Spooler','Dnscache','W32Time','WinDefend')
+function Get-VdTelemetry{
+ $f=@{}
+ try{ $cpu=@(Get-CimInstance -ClassName Win32_Processor -ErrorAction Stop | ForEach-Object{ $_.LoadPercentage } | Where-Object{ $null -ne $_ }); if($cpu.Count -gt 0){ $f['cpu_pct']=[int][math]::Round(($cpu | Measure-Object -Average).Average) } }catch{}
+ try{ $os=Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop; if([double]$os.TotalVisibleMemorySize -gt 0){ $f['mem_pct']=[int][math]::Round(100*(1-([double]$os.FreePhysicalMemory/[double]$os.TotalVisibleMemorySize))) }; if($os.LastBootUpTime){ $up=[int][math]::Floor(((Get-Date)-$os.LastBootUpTime).TotalDays); if($up -ge 0){ $f['uptime_days']=$up } } }catch{}
+ try{ $sd=[string]$env:SystemDrive; if($sd -match '^[A-Za-z]:$'){ $d=Get-CimInstance -ClassName Win32_LogicalDisk -Filter ("DeviceID='"+$sd+"'") -ErrorAction Stop; if($d -and [double]$d.Size -gt 0){ $f['disk_used_pct']=[int][math]::Round(100*(1-([double]$d.FreeSpace/[double]$d.Size))) } } }catch{}
+ $svc=@(); foreach($n in $TelemetryServices){ try{ $s=Get-Service -Name $n -ErrorAction Stop; $st=$null; if([string]$s.StartType -eq 'Disabled'){$st='disabled'}elseif([string]$s.Status -eq 'Running'){$st='running'}elseif([string]$s.Status -eq 'Stopped'){$st='stopped'}; if($st){ $svc+=,@{name=$n;state=$st} } }catch{} }
+ if($svc.Count -gt 0){ $f['services']=$svc }
+ return $f
+}
+function Send-VdTelemetry($Cfg,$Key,$Facts){
+ try{ if($null -eq $Facts -or $Facts.Count -eq 0){ return $false }; $r=Invoke-VdApi $Cfg $Key '/api/device/telemetry' @{agentVersion=$AgentVersion;facts=$Facts}; return [bool]$r.ok }catch{ return $false }
+}
+
+# ---------- hardware inventory (P7): fixed READ-ONLY local reads; bounded strings and integers only; sent at most once per 24 h; nothing from the server is executed ----------
+function ConvertTo-VdSafeText($V){ if($null -eq $V){ return $null }; $t=([string]$V) -replace '[^A-Za-z0-9 ._()/+:,-]',' '; $t=($t -replace '\s+',' ').Trim(); if($t.Length -gt 80){ $t=$t.Substring(0,80) }; if($t.Length -eq 0){ return $null }; return $t }
+function Get-VdSoftware{
+ $out=@(); $seen=@{}
+ foreach($p in 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'){
+  try{ foreach($i in @(Get-ItemProperty -Path $p -ErrorAction Stop)){ $n=ConvertTo-VdSafeText $i.DisplayName; if(-not $n){ continue }; if($i.SystemComponent -eq 1){ continue }; $v=ConvertTo-VdSafeText $i.DisplayVersion; if($v -and $v.Length -gt 32){ $v=$v.Substring(0,32) }; $k=$n+'|'+$v; if($seen.ContainsKey($k)){ continue }; $seen[$k]=1; $e=@{name=$n}; if($v){ $e['version']=$v }; $out+=,$e; if($out.Count -ge 300){ return $out } } }catch{}
+ }
+ return $out
+}
+function Get-VdInventory{
+ $f=@{}
+ try{ $cs=Get-CimInstance -ClassName Win32_ComputerSystem -ErrorAction Stop; $m=ConvertTo-VdSafeText $cs.Manufacturer; if($m){ $f['manufacturer']=$m }; $mo=ConvertTo-VdSafeText $cs.Model; if($mo){ $f['model']=$mo }; if([double]$cs.TotalPhysicalMemory -gt 0){ $f['ram_mb']=[int][math]::Round([double]$cs.TotalPhysicalMemory/1MB) } }catch{}
+ try{ $b=Get-CimInstance -ClassName Win32_BIOS -ErrorAction Stop; $sn=ConvertTo-VdSafeText $b.SerialNumber; if($sn){ $f['serial']=$sn } }catch{}
+ try{ $cpu=@(Get-CimInstance -ClassName Win32_Processor -ErrorAction Stop); if($cpu.Count -gt 0){ $n=ConvertTo-VdSafeText $cpu[0].Name; if($n){ $f['cpu_name']=$n }; $c=0; foreach($x in $cpu){ if($null -ne $x.NumberOfCores){ $c+=[int]$x.NumberOfCores } }; if($c -gt 0){ $f['cpu_cores']=$c } } }catch{}
+ try{ $os=Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop; $oc=ConvertTo-VdSafeText $os.Caption; if($oc){ $f['os_caption']=$oc }; $ob=ConvertTo-VdSafeText $os.BuildNumber; if($ob){ $f['os_build']=$ob }; $oa=ConvertTo-VdSafeText $os.OSArchitecture; if($oa){ $f['os_arch']=$oa } }catch{}
+ try{ $tot=0.0; foreach($d in @(Get-CimInstance -ClassName Win32_LogicalDisk -Filter 'DriveType=3' -ErrorAction Stop)){ if($d.Size){ $tot+=[double]$d.Size } }; if($tot -gt 0){ $f['disk_total_gb']=[int][math]::Round($tot/1GB) } }catch{}
+ try{ $sw=@(Get-VdSoftware); if($sw.Count -gt 0){ $f['software']=$sw } }catch{}
+ return $f
+}
+function Send-VdInventory($Cfg,$Key,$Facts){
+ try{ if($null -eq $Facts -or $Facts.Count -eq 0){ return $false }; $r=Invoke-VdApi $Cfg $Key '/api/device/inventory' @{agentVersion=$AgentVersion;facts=$Facts}; return [bool]$r.ok }catch{ return $false }
+}
+function Send-VdInventoryIfDue($Cfg,$Key,[string]$Dir){
+ try{ $stamp=Join-Path $Dir 'inventory.stamp'; if((Test-Path -LiteralPath $stamp) -and (((Get-Date)-(Get-Item -LiteralPath $stamp).LastWriteTime).TotalHours -lt 24)){ return $false }
+  if(Send-VdInventory $Cfg $Key (Get-VdInventory)){ Set-Content -LiteralPath $stamp -Value 'sent' -Encoding ASCII; return $true } return $false }catch{ return $false }
+}
+
 # ---------- secure update: signed release manifest, pinned release key, monotonic version (no rollback), hash, syntax check, staged swap with a kept previous copy ----------
 function Test-VdRelease($Rel,$Cfg,[int]$CurrentVersion,[int]$FloorVersion,[long]$NowMs){
  if($null -eq $Rel -or $null -eq $Rel.manifest -or $Rel.sig -isnot [string]){return @{ok=$false;reason='bad_release'}}
@@ -568,6 +610,8 @@ function Invoke-VdCycle([string]$ConfigFile,[string]$ScriptPath){
  $di=Resolve-VdDeviceId $cfg $dir; if(-not $di.ok){Write-VdLog $dir "device id refused: $($di.reason)"; return "bad_device_id:$($di.reason)"}; $cfg | Add-Member -NotePropertyName deviceId -NotePropertyValue $di.id -Force
  $key=Get-DeviceKey $KeyName ([bool]$Tpm)
  Send-VdPendingResults $cfg $key $dir
+ try{ [void](Send-VdTelemetry $cfg $key (Get-VdTelemetry)) }catch{}   # never affects the cycle
+ try{ [void](Send-VdInventoryIfDue $cfg $key $dir) }catch{}   # once per 24 h, never affects the cycle
  $c=Invoke-VdApi $cfg $key '/api/device/claim' @{agentVersion=$AgentVersion}
  if(-not $c.ok -or $null -eq $c.json){ Write-VdLog $dir "claim failed status=$($c.status)"; return 'claim_failed' }
  Clear-VdPendingHealth $dir   # a full round trip to the platform worked: the new version is healthy
