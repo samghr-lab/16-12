@@ -1,0 +1,27 @@
+<#
+ MEASUREMENT (TEST ONLY) of one suspected cause of the intermittent s5-windows-p4567 failures (W6-4, W7-1, W7-3): the Device Agent's Write-VdLog swallows every exception (`try{...}catch{}`), so an append that collides with another handle on agent.log would silently lose a log line,
+ and those steps read agent.log to decide PASS/FAIL. This script runs the REAL Write-VdLog (extracted from agent/device/VeloDesk-DeviceAgent.ps1 with the PowerShell parser, not a copy) from several concurrent Windows PowerShell 5.1 processes while another process keeps reading the file with Get-Content (as the harness does),
+ then counts how many of the expected lines are missing. It proves or disproves the mechanism on a hosted runner only; it says nothing about a real PC. Always exits 0 and prints LOST=<n> per round.
+#>
+param([Parameter(Mandatory)][string]$Repo,[Parameter(Mandatory)][string]$Evidence,[int]$Rounds=5,[int]$Writers=3,[int]$Lines=300)
+$ErrorActionPreference='Continue'; New-Item -ItemType Directory -Force -Path $Evidence | Out-Null
+$PS51="$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe"; $Agent=Join-Path $Repo 'agent\device\VeloDesk-DeviceAgent.ps1'
+$tk=$null; $er=$null; $ast=[Management.Automation.Language.Parser]::ParseFile($Agent,[ref]$tk,[ref]$er)
+$fn=$ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Write-VdLog' },$true) | Select-Object -First 1
+if(-not $fn){ Write-Host 'BLOCKED: Write-VdLog not found'; exit 0 }
+$fnFile=Join-Path $Evidence 'Write-VdLog.ps1'; Set-Content -LiteralPath $fnFile -Value $fn.Extent.Text -Encoding UTF8
+$writer={ param($fnFile,$dir,$id,$n) . $fnFile; for($i=0;$i -lt $n;$i++){ Write-VdLog $dir ("w{0}-{1}" -f $id,$i) } }
+$reader={ param($f,$secs) $end=(Get-Date).AddSeconds($secs); while((Get-Date) -lt $end){ try{ $x=@(Get-Content -LiteralPath $f -Encoding UTF8 -ErrorAction Stop).Count }catch{} } }
+$total=0; $summary=@()
+for($r=1;$r -le $Rounds;$r++){
+ $dir=Join-Path $Evidence "round$r"; New-Item -ItemType Directory -Force -Path $dir | Out-Null; $log=Join-Path $dir 'agent.log'; Set-Content -LiteralPath $log -Value 'seed' -Encoding ASCII
+ $procs=@(); $rd=Start-Process -FilePath $PS51 -ArgumentList @('-NoProfile','-NonInteractive','-Command',"& {$reader} '$log' 40") -PassThru -WindowStyle Hidden
+ foreach($w in 1..$Writers){ $procs+=Start-Process -FilePath $PS51 -ArgumentList @('-NoProfile','-NonInteractive','-Command',"& {$writer} '$fnFile' '$dir' $w $Lines") -PassThru -WindowStyle Hidden }
+ foreach($p in $procs){ [void]$p.WaitForExit(120000) }; try{ $rd.Kill() }catch{}
+ $have=@{}; foreach($l in @(Get-Content -LiteralPath $log -Encoding UTF8)){ if($l -match '\s(w\d+-\d+)$'){ $have[$Matches[1]]=1 } }
+ $lost=0; foreach($w in 1..$Writers){ for($i=0;$i -lt $Lines;$i++){ if(-not $have.ContainsKey("w$w-$i")){ $lost++ } } }
+ $total+=$lost; $summary+="round $r expected=$($Writers*$Lines) found=$($have.Count) LOST=$lost"; Write-Host $summary[-1]
+}
+Set-Content -LiteralPath (Join-Path $Evidence 'summary.txt') -Value ($summary + "TOTAL_LOST=$total") -Encoding UTF8
+Write-Host "TOTAL_LOST=$total over $Rounds rounds ($Writers concurrent writers x $Lines lines, one concurrent Get-Content reader)"
+exit 0
