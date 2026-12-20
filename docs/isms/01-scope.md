@@ -1,4 +1,4 @@
-# ISMS scope: VeloDesk platform only (DRAFT v0.1, 2026-12-20)
+# ISMS scope: VeloHood platform only (DRAFT v0.1, 2026-12-20)
 
 Owner decision (2026-12-20): the ISO/IEC 27001:2022 scope is the **platform only**, not VeloDesk IT as a company.
 Status: draft for owner review. Nothing here is certified or audited. Clause and Annex A references are from the author's knowledge of the 2022 edition and have **not** been checked against the standard text.
@@ -27,4 +27,4 @@ Status: draft for owner review. Nothing here is certified or audited. Clause and
 - Owner / ISMS manager / risk owner: Samer Gharbi (single person; segregation of duties is a known weakness, see risk R10).
 
 ## Not yet decided
-Hosting, database, backup target, product name (VeloHood vs VeloDesk), and who audits internally (an independent person is required for clause 9.2).
+Hosting, database, backup target, product name (decided 2026-12-20: VeloHood; the repository, file names and the company VeloDesk IT keep their names), and who audits internally (an independent person is required for clause 9.2).
