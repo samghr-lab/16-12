@@ -97,7 +97,7 @@ test("P7-L6 Apply and Fault REFUSE by default and create nothing (no env, wrong 
   if (need(t)) return;
   const out = fs.mkdtempSync(path.join(os.tmpdir(), "vlab-ref-")), sec = fs.mkdtempSync(path.join(os.tmpdir(), "vlab-sec-"));
   const full = { VELOLAB_APPLY: "1", VELOLAB_SECRETS_DIR: sec, VELOLAB_EVIDENCE_DIR: path.join(out, "ev"), VELOLAB_GOLDEN_SERVER: "x", VELOLAB_GOLDEN_WIN11: "y", VELOLAB_GOLDEN_ADMIN_PASSWORD: "p" };
-  const cases = [["Apply", [], {}], ["Apply", ["-ConfirmHost", "wrong"], full], ["Fault", ["-FaultId", "F01"], full], ["Fault", ["-FaultId", "F01", "-ConfirmHost", os.hostname(), ...BIG], full]];
+  const cases = [["Apply", [], {}], ["Apply", ["-ConfirmHost", "wrong"], full], ["Fault", ["-FaultId", "F01"], full], ...(process.platform === "win32" ? [] : [["Fault", ["-FaultId", "F01", "-ConfirmHost", os.hostname(), ...BIG], full]])]; // never on Windows: with every guard satisfied this would attempt a REAL Hyper-V fault on the machine running the tests (it did on the hosted runner: "unable to find VM DC1")
   for (const [mode, extra, env] of cases) {
     const sub = path.join(out, mode + extra.length);
     const r = ps([path.join(LAB, "New-VeloLab.ps1"), "-Mode", mode, "-OutDir", sub, ...extra], env);
