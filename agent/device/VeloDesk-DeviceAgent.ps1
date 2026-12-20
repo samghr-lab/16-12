@@ -593,9 +593,9 @@ function Invoke-VdRun($Req,$Key,[string]$Rule){
 }
 
 # ---------- state, logging, cycle ----------
-function Write-VdLog([string]$Dir,[string]$Msg){   # append shared with readers and other writers (FileShare.ReadWrite) and retried: the previous Out-File -Append swallowed a sharing violation and silently LOST the line (measured on windows-2025: tools/win-vm-test/Run-LogRace.ps1)
+function Write-VdLog([string]$Dir,[string]$Msg){   # append shared with readers and other writers (FileShare.ReadWrite), atomic at end-of-file on Windows (AppendData-only access: a plain FileMode.Append handle seeks once at open, so two writers overwrite each other) and retried: the previous Out-File -Append swallowed a sharing violation and silently LOST the line (measured on windows-2025: tools/win-vm-test/Run-LogRace.ps1)
  try{ New-Item -ItemType Directory -Force -Path $Dir | Out-Null; $p=Join-Path $Dir 'agent.log'; $b=[Text.Encoding]::ASCII.GetBytes(("{0} {1}`r`n" -f (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ'),$Msg))
-  for($a=0;$a -lt 10;$a++){ try{ $fs=New-Object System.IO.FileStream($p,[System.IO.FileMode]::Append,[System.IO.FileAccess]::Write,[System.IO.FileShare]::ReadWrite); try{ $fs.Write($b,0,$b.Length) }finally{ $fs.Dispose() }; return }catch{ Start-Sleep -Milliseconds (20+15*$a) } }
+  for($a=0;$a -lt 10;$a++){ try{ $fs=if($env:OS -eq 'Windows_NT'){ New-Object System.IO.FileStream($p,[System.IO.FileMode]::Append,[System.Security.AccessControl.FileSystemRights]::AppendData,[System.IO.FileShare]::ReadWrite,4096,[System.IO.FileOptions]::None) } else { New-Object System.IO.FileStream($p,[System.IO.FileMode]::Append,[System.IO.FileAccess]::Write,[System.IO.FileShare]::ReadWrite) }; try{ $fs.Write($b,0,$b.Length) }finally{ $fs.Dispose() }; return }catch{ Start-Sleep -Milliseconds (20+15*$a) } }
  }catch{} }
 function Send-VdPendingResults($Cfg,$Key,[string]$Dir){
  $pd=Join-Path $Dir 'pending'; if(-not (Test-Path -LiteralPath $pd)){return}
