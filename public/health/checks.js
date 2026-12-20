@@ -20,7 +20,7 @@ function run(f) {
     if (no.length) add("vd.mfa_coverage", "identity", "fail", adm.length || no.length * 5 >= enabled.length ? "high" : "medium", no.length + " of " + enabled.length + " enabled users have no MFA registered (" + adm.length + " with admin roles)", no.length, upn(no));
     else add("vd.mfa_coverage", "identity", "pass", "info", "All " + enabled.length + " enabled users have MFA registered"); }
   const usable = (p) => p.state === "enabled", allU = (p) => (p.include_users || []).map(lc).includes("all"), gc = (p) => (p.grant_controls || []).map(lc);
-  if (cerr) [["vd.ca_mfa", "high"], ["vd.legacy_auth", "high"], ["vd.ca_report_only", "medium"]].forEach(([i, s]) => err(i, "identity", s, cerr));
+  if (cerr) [["vd.ca_mfa", "high"], ["vd.legacy_auth", "high"], ["vd.ca_report_only", "medium"], ["vd.baseline", "high"]].forEach(([i, s]) => err(i, "identity", s, cerr));
   else {
     if (cas.some((p) => usable(p) && allU(p) && gc(p).includes("mfa")) || sd === true) add("vd.ca_mfa", "identity", "pass", "info", "A policy or security defaults require MFA for all users");
     else add("vd.ca_mfa", "identity", "fail", "high", "No enabled policy requires MFA for all users, and security defaults are " + (sd === false ? "off" : "unknown"));

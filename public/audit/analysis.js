@@ -70,8 +70,8 @@ function analyze(adRaw,enRaw,N,cost,now){
  en.forEach(e=>{eU.set(lc(e.userprincipalname),e);if(e.onpremsam)eS.set(lc(e.onpremsam),e)});
  ad.forEach(a=>{aU.set(lc(a.userprincipalname),a);aS.set(lc(a.samaccountname),a)});
  const users=[];const seen=new Set();
- ad.forEach(a=>{const e=eU.get(lc(a.userprincipalname))||eS.get(lc(a.samaccountname))||null;if(e)seen.add(e);users.push({a,e})});
- en.forEach(e=>{if(!seen.has(e)){const a=aU.get(lc(e.userprincipalname))||aS.get(lc(e.onpremsam))||null;if(!a)users.push({a:null,e})}});
+ ad.forEach(a=>{const e=(a.userprincipalname&&eU.get(lc(a.userprincipalname)))||(a.samaccountname&&eS.get(lc(a.samaccountname)))||null;if(e)seen.add(e);users.push({a,e})});
+ en.forEach(e=>{if(!seen.has(e)){const a=(e.userprincipalname&&aU.get(lc(e.userprincipalname)))||(e.onpremsam&&aS.get(lc(e.onpremsam)))||null;if(!a)users.push({a:null,e})}});
  users.forEach(({a,e})=>{
   if(e&&lc(e.usertype)==="guest"){guests++;return}
   const who=(a&&(a.userprincipalname||a.samaccountname))||(e&&e.userprincipalname)||"?";
