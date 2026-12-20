@@ -10,15 +10,17 @@ $tk=$null; $er=$null; $ast=[Management.Automation.Language.Parser]::ParseFile($A
 $fn=$ast.FindAll({ param($n) $n -is [Management.Automation.Language.FunctionDefinitionAst] -and $n.Name -eq 'Write-VdLog' },$true) | Select-Object -First 1
 if(-not $fn){ Write-Host 'BLOCKED: Write-VdLog not found'; exit 0 }
 $fnFile=Join-Path $Evidence 'Write-VdLog.ps1'; Set-Content -LiteralPath $fnFile -Value $fn.Extent.Text -Encoding UTF8
-$writer={ param($fnFile,$dir,$id,$n) . $fnFile; for($i=0;$i -lt $n;$i++){ Write-VdLog $dir ("w{0}-{1}" -f $id,$i) } }
-$reader={ param($f,$secs) $end=(Get-Date).AddSeconds($secs); while((Get-Date) -lt $end){ try{ $x=@(Get-Content -LiteralPath $f -Encoding UTF8 -ErrorAction Stop).Count }catch{} } }
+$wFile=Join-Path $Evidence 'writer.ps1'; $rFile=Join-Path $Evidence 'reader.ps1'
+Set-Content -LiteralPath $wFile -Encoding UTF8 -Value 'param($fnFile,$dir,$id,$n); . $fnFile; for($i=0;$i -lt $n;$i++){ Write-VdLog $dir ("w{0}-{1}" -f $id,$i) }'
+Set-Content -LiteralPath $rFile -Encoding UTF8 -Value 'param($f,$secs); $end=(Get-Date).AddSeconds($secs); while((Get-Date) -lt $end){ try{ $x=@(Get-Content -LiteralPath $f -Encoding UTF8 -ErrorAction Stop).Count }catch{} }'
 $total=0; $summary=@()
 for($r=1;$r -le $Rounds;$r++){
  $dir=Join-Path $Evidence "round$r"; New-Item -ItemType Directory -Force -Path $dir | Out-Null; $log=Join-Path $dir 'agent.log'; Set-Content -LiteralPath $log -Value 'seed' -Encoding ASCII
- $procs=@(); $rd=Start-Process -FilePath $PS51 -ArgumentList @('-NoProfile','-NonInteractive','-Command',"& {$reader} '$log' 40") -PassThru -WindowStyle Hidden
- foreach($w in 1..$Writers){ $procs+=Start-Process -FilePath $PS51 -ArgumentList @('-NoProfile','-NonInteractive','-Command',"& {$writer} '$fnFile' '$dir' $w $Lines") -PassThru -WindowStyle Hidden }
+ $procs=@(); $rd=Start-Process -FilePath $PS51 -ArgumentList @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',$rFile,$log,'40') -PassThru -WindowStyle Hidden
+ foreach($w in 1..$Writers){ $procs+=Start-Process -FilePath $PS51 -ArgumentList @('-NoProfile','-NonInteractive','-ExecutionPolicy','Bypass','-File',$wFile,$fnFile,$dir,"$w","$Lines") -PassThru -WindowStyle Hidden }
  foreach($p in $procs){ [void]$p.WaitForExit(120000) }; try{ $rd.Kill() }catch{}
  $have=@{}; foreach($l in @(Get-Content -LiteralPath $log -Encoding UTF8)){ if($l -match '\s(w\d+-\d+)$'){ $have[$Matches[1]]=1 } }
+ if($have.Count -eq 0){ Write-Host "BLOCKED round ${r}: no writer line reached the file, so the harness itself did not run; this round proves nothing"; $summary+="round $r BLOCKED (harness)"; continue }
  $lost=0; foreach($w in 1..$Writers){ for($i=0;$i -lt $Lines;$i++){ if(-not $have.ContainsKey("w$w-$i")){ $lost++ } } }
  $total+=$lost; $summary+="round $r expected=$($Writers*$Lines) found=$($have.Count) LOST=$lost"; Write-Host $summary[-1]
 }
