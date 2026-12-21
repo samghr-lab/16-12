@@ -8,7 +8,8 @@ import path from "node:path";
 import net from "node:net";
 import crypto from "node:crypto";
 import { spawnSync } from "node:child_process";
-import pg from "pg";
+import { createRequire } from "node:module";
+let pgPkg = null; try { pgPkg = createRequire(import.meta.url)("pg"); } catch { /* not installed: the PostgreSQL tests skip (or fail under VELODESK_REQUIRE_PG=1) */ }
 
 const exe = (n) => (process.platform === "win32" ? n + ".exe" : n);
 function findBin() {
@@ -22,7 +23,7 @@ function findBin() {
 const freePort = () => new Promise((res, rej) => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => res(p)); }); s.on("error", rej); });
 const isRoot = () => typeof process.getuid === "function" && process.getuid() === 0;
 
-export function pgAvailable() { return !!findBin(); }
+export function pgAvailable() { return !!pgPkg && !!findBin(); }
 export const pgRequired = () => process.env.VELODESK_REQUIRE_PG === "1";
 
 /* returns { port, admin: {user,password,database}, roles: {...}, url(role), stop() } */
@@ -64,4 +65,4 @@ export async function provisioned(server, { migrate, provision }) {
   const owner = new pg.Pool(server.conn(server.roles.owner));
   try { return await migrate(owner, { roles: server.roles }); } finally { await owner.end(); }
 }
-export { pg };
+export const pg = pgPkg;

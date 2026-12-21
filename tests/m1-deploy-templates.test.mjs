@@ -28,9 +28,9 @@ test("D-3: compose (staging): no published ports, no database container, hardene
   assert.doesNotMatch(c, /^\s*ports:/m); assert.doesNotMatch(c, /postgres:|image:\s*postgres/); assert.equal((c.match(/read_only: true/g) || []).length, 2); assert.equal((c.match(/cap_drop: \["ALL"\]/g) || []).length, 2); assert.equal((c.match(/no-new-privileges:true/g) || []).length, 2);
   assert.match(c, /network_mode: "service:app"/); assert.match(c, /:ro\b/); assert.doesNotMatch(c, /privileged|network_mode: "?host|pid: "?host|docker\.sock/); assert.doesNotMatch(c, /:latest\b/);
 });
-test("D-4: env example and Cloudflare template hold placeholders only, never a real-looking secret; origin certificate is verified (no noTLSVerify)", () => {
-  const e = read("deploy/staging.env.example"); for (const l of e.split("\n").filter((x) => /^[A-Z_]+=/.test(x))) { const v = l.split("=").slice(1).join("="); assert.ok(/CHANGE_ME|invalid|^\/|^[A-Za-z0-9_.:\/-]{0,30}$/.test(v), l); assert.doesNotMatch(v, /[A-Za-z0-9+\/]{40,}/, l); }
-  assert.match(e, /VD_STORE=postgres/); assert.match(e, /vd_app/); assert.doesNotMatch(e, /vd_owner|vd_backup|vdadmin|postgres:\/\/postgres/);
+test("D-4: env example holds <placeholders> only (the P7-SC3 rule), never a real-looking secret; Cloudflare template verifies the origin certificate (no noTLSVerify)", () => {
+  const e = read("deploy/staging.env.example"); for (const l of e.split("\n").filter((x) => /^[A-Z_]+=/.test(x))) { const v = l.split("=").slice(1).join("="); assert.match(v, /^<[^>]*>$/, l); }
+  assert.match(e, /VD_STORE=<postgres>/); assert.match(e, /vd_app/); assert.doesNotMatch(e, /vd_owner|vd_backup|vdadmin|postgres:\/\/postgres/); assert.match(e, /VD_ALERT_NTFY/);
   const cf = read("deploy/cloudflare/config.yml.template"); assert.doesNotMatch(cf, /noTLSVerify:\s*true/i); assert.match(cf, /caPool/); assert.match(cf, /http_status:404/); assert.match(cf, /https:\/\/127\.0\.0\.1/);
 });
 test("D-5: every workflow: windows-2025 (never latest), actions pinned to a full SHA, timeout on every job, read-only permissions; m1-ci caches npm from the lockfile and runs the audit", () => {
