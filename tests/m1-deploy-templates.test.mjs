@@ -35,11 +35,12 @@ test("D-4: env example and Cloudflare template hold placeholders only, never a r
 });
 test("D-5: every workflow: windows-2025 (never latest), actions pinned to a full SHA, timeout on every job, read-only permissions; m1-ci caches npm from the lockfile and runs the audit", () => {
   const dir = path.join(root, ".github/workflows"); for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".yml"))) {
-    const y = fs.readFileSync(path.join(dir, f), "utf8"); assert.doesNotMatch(y, /windows-latest|ubuntu-|macos-/, f + " runner"); assert.match(y, /^permissions:\n\s+contents: read/m, f + " permissions");
+    const y = fs.readFileSync(path.join(dir, f), "utf8"); if (f === "m1-image.yml") { assert.match(y, /runs-on: ubuntu-24\.04\b/); assert.doesNotMatch(y.split("\n").filter((l) => !l.trim().startsWith("#")).join("\n"), /secrets\.|docker push|docker login|login-action|packages:\s*write|id-token|deploy|publish/i, "image build check must not push, log in, use secrets or deploy"); assert.equal((y.match(/^\s+runs-on:/gm) || []).length, 1); } else assert.doesNotMatch(y, /windows-latest|ubuntu-|macos-/, f + " runner"); assert.match(y, /^permissions:\n\s+contents: read/m, f + " permissions");
     for (const m of y.matchAll(/^\s*-?\s*uses:\s*(\S+)/gm)) assert.match(m[1], SHA, f + " " + m[1]);
     const jobs = (y.match(/^  [a-z0-9_-]+:\n(?:    .*\n)*?    runs-on:/gm) || []).length; assert.equal((y.match(/timeout-minutes:/g) || []).length >= jobs, true, f + " timeout");
   }
   const m = read(".github/workflows/m1-ci.yml"); assert.match(m, /runs-on: windows-2025/); assert.match(m, /cache: npm/); assert.match(m, /cache-dependency-path: package-lock\.json/); assert.match(m, /npm ci --ignore-scripts/); assert.match(m, /npm audit --omit=dev --audit-level=high/); assert.match(m, /VELODESK_REQUIRE_PG: "1"/); assert.doesNotMatch(m, /secrets\./);
+  assert.ok(fs.existsSync(path.join(root, ".github/workflows/m1-image.yml")));
   for (const t of ["m1-store-contract", "m1-rls", "m1-app-on-postgres", "m1-deploy-templates", "m1-health", "m1-rotation-backup"]) assert.ok(m.includes(t + ".test.mjs"), t);
 });
 test("D-6: dependabot covers npm, actions and docker; CODEOWNERS covers the store, platform, agents, guard tests, workflows, deploy, ISMS and the dependency files", () => {

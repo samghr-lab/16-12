@@ -5,7 +5,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import http from "node:http";
-import { createHealthMonitor, notify, webhookSink, DEFAULTS } from "../lib/platform/health-monitor.mjs";
+import { createHealthMonitor, notify, webhookSink, ntfySink, DEFAULTS } from "../lib/platform/health-monitor.mjs";
 import { createHttpServer } from "../lib/platform/http-server.mjs";
 import { createPgStore } from "../lib/store/pg-store.mjs";
 import { migrate, provision } from "../lib/store/pg-migrate.mjs";
@@ -107,4 +107,18 @@ test("R-1: /readyz answers 200/503 with no detail, is cached, treats a throwing 
     assert.equal((await fetch(u + "/healthz")).status, 200); assert.equal((await fetch(u + "/readyz", { method: "POST" })).status, 404);
   } finally { await h.close(); }
   const plain = createHttpServer({ routes: [] }); const b = await plain.listen(0); try { assert.equal((await fetch("http://127.0.0.1:" + b.port + "/readyz")).status, 200, "no check configured = ready"); } finally { await plain.close(); }
+});
+
+test("N-4: ntfy sink: secret topic enforced, https only, headers ASCII, body = reason + time + host and nothing else, failures and redirects reported", async () => {
+  for (const bad of ["https://ntfy.sh/alerts", "https://ntfy.sh/abcdefghijklmnopqrstuvwx", "https://ntfy.sh/", "https://u:p@ntfy.sh/aB3dE6gH9jK2mN5pQ8sT1", "http://ntfy.sh/aB3dE6gH9jK2mN5pQ8sT1", "nope"]) assert.throws(() => ntfySink(bad), /ntfy_/, bad);
+  const TOPIC = "aB3dE6gH9jK2mN5pQ8sT1vX"; ntfySink("https://ntfy.sh/" + TOPIC);
+  let seen = null, mode = "ok"; const srv = http.createServer((q, a) => { let b = ""; q.on("data", (d) => (b += d)); q.on("end", () => { seen = { url: q.url, h: q.headers, body: b }; if (mode === "redirect") { a.writeHead(302, { location: "http://127.0.0.1:1/x" }); a.end(); } else { a.writeHead(mode === "ok" ? 200 : 403); a.end("{}"); } }); });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r)); const sink = ntfySink("http://127.0.0.1:" + srv.address().port + "/" + TOPIC);
+  try {
+    await sink({ level: "crit", check: "database", message: "database unreachable (ECONNREFUSED)", at: "2026-12-21T10:00:00.000Z", host: "stg-1" });
+    assert.equal(seen.url, "/" + TOPIC); assert.equal(seen.h.title, "VeloHood crit: database"); assert.equal(seen.h.priority, "5"); assert.match(seen.h.tags, /rotating_light/); assert.equal(seen.body, "database unreachable (ECONNREFUSED)\n2026-12-21T10:00:00.000Z stg-1");
+    await sink({ level: "recovered", check: "backup", message: "ok", at: "t", host: "h" }); assert.equal(seen.h.priority, "3");
+    await sink({ level: "warn", check: "d\u0627\u0644isk", message: "m", at: "t", host: "h" }); assert.ok(/^[\x20-\x7e]+$/.test(seen.h.title), "header stays ASCII");
+    mode = "403"; await assert.rejects(() => sink({ level: "crit", check: "x", message: "m", at: "t", host: "h" }), /ntfy_status_403/); mode = "redirect"; await assert.rejects(() => sink({ level: "crit", check: "x", message: "m", at: "t", host: "h" }));
+  } finally { srv.close(); }
 });
