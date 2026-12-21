@@ -1,0 +1,11 @@
+[Unit]
+Description=VeloHood health check and alert
+[Service]
+Type=oneshot
+User=velohood
+EnvironmentFile=/etc/velohood/health.env
+ExecStart=/usr/bin/node /opt/velohood/tools/health-check.mjs
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/lib/velohood
+PrivateTmp=true

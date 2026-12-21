@@ -1,0 +1,11 @@
+[Unit]
+Description=VeloHood scheduled backup
+[Service]
+Type=oneshot
+User=velohood
+EnvironmentFile=/etc/velohood/backup.env
+ExecStart=/usr/bin/node /opt/velohood/tools/backup-run.mjs
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/var/backups/velohood
+PrivateTmp=true

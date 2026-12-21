@@ -1,0 +1,19 @@
+# M1 security review — foundation (store, isolation, deployment, backup, monitoring)
+Scope: code in this branch only. Evidence tier: **T0 simulated** (real PostgreSQL 16 on Linux, loopback, throw-away cluster) plus a T1 Windows CI run of the M1 tests when m1-ci has been run. Nothing was run against a managed provider, Cloudflare, or a real network. Docker image: **not built** (no Docker daemon here).
+
+| # | Threat | Control in code | Test | Residual / owner action |
+|---|---|---|---|---|
+| 1 | Cross-company read/write by a bug or injection in app code | Row level security FORCED; tenant declared per transaction (`set_config(..., is_local)`); `tenant_id` is a GENERATED column from the key | RLS-1..8, RLS-13 | The server process can itself declare any company (it holds the app role). RLS protects against bugs/injection, not against a fully compromised server process. Stronger option (one DB role per company) not built. |
+| 2 | Runtime role escalates (disable RLS, change grants, switch role) | Roles: no superuser, no BYPASSRLS, not table owner; DML only | RLS-9, RLS-12, MIG-5 | On a managed provider verify the provider's built-in roles (e.g. a service/admin role that bypasses RLS) are not used by the server and that its auto-generated REST/Data API is **disabled or has no grants on `vd_kv`** (owner action; provider behaviour not verified here). |
+| 3 | Owner/migration credential leak exposes data | Owner role sees no row (FORCE RLS) but can change DDL | RLS-12 | Keep the owner password out of the server; use it only from CI/operator. |
+| 4 | Backup role abuse | Read all + insert only; cannot update/delete | RLS-11, BAK-2 | Backup bundles contain every company (sealed). Protect `VD_BACKUP_SECRET` and the bundle storage; copy off-host is an owner decision. |
+| 5 | Database traffic interception | Remote DB needs TLS 1.2+ with certificate and host verification; weaker `sslmode` refused at start; admin user names refused | APG-3 | Needs the provider's CA (`VD_PG_CA`) at deployment. |
+| 6 | Stolen database dump | Records are AES-256-GCM sealed by the application (key not in the database); keys rotate without loss | APG-1, ROT-2..4 | Key NAMES (and company ids) are plaintext metadata. Keys must be held outside the database host; offline copy is an owner action. |
+| 7 | Silent failure serving stale/empty data | Every DB error throws (callers deny); no write retries; server refuses to start without the database; `/readyz` fails when RLS is off | APG-2, H-2, R-1 | — |
+| 8 | Lost/rolled-back backup unnoticed | Bundles verified after writing; age monitored; restore drill into a separate database | BAK-1, BAK-4, H-5 | The drill has only been run on a local cluster. Do a real one before storing customer data. |
+| 9 | Alert pipeline silently dead | Delivery failure returns non-zero and keeps the alert state; https-only webhook, no redirects | N-2, N-3 | No recipient chosen yet; external probe on `/readyz` is an owner action. |
+| 10 | Supply chain | Lockfile, `npm ci --ignore-scripts`, dependabot (npm, actions, docker), `npm audit` in CI, SHA-pinned actions | D-5, D-6 | Base image tags must be pinned by digest before first deployment (stated in Dockerfile). |
+| 11 | Unreviewed changes to security-critical paths | CODEOWNERS; branch-protection payload | D-6, D-7 | Payload NOT applied (repository setting = owner action). One reviewer only: no separation of duties until a second reviewer exists. |
+| 12 | Container breakout / privilege | Non-root user, read-only root FS, cap_drop ALL, no-new-privileges, no published ports (tunnel only) | D-1, D-3 | Untested at runtime (no Docker daemon). |
+
+Known gaps carried forward (not new): global registries (person/device/fingerprint/enrolment keys) are still not per-company namespaces; their isolation relies on the record's own company check (S2 report). `VD_OPS=1` stays simulation-only and is refused with `VD_ENV=production`.
