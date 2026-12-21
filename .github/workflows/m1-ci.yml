@@ -30,10 +30,11 @@ jobs:
           Get-ChildItem "$env:ProgramFiles\PostgreSQL" -ErrorAction SilentlyContinue | Select-Object Name | Out-String
           Get-ChildItem "$env:ProgramFiles\PostgreSQL\*\bin\initdb.exe" -ErrorAction SilentlyContinue | Select-Object FullName | Out-String
       - name: M1 tests (contract, RLS, migrations, app on Postgres, deploy templates)
+        timeout-minutes: 15
         shell: powershell
         env:
           VELODESK_REQUIRE_PG: "1"
-        run: node --test tests/m1-store-contract.test.mjs tests/m1-rls.test.mjs tests/m1-app-on-postgres.test.mjs tests/m1-deploy-templates.test.mjs tests/m1-health.test.mjs tests/m1-rotation-backup.test.mjs
+        run: node --test --test-timeout=240000 tests/m1-store-contract.test.mjs tests/m1-rls.test.mjs tests/m1-app-on-postgres.test.mjs tests/m1-deploy-templates.test.mjs tests/m1-health.test.mjs tests/m1-rotation-backup.test.mjs
       - name: Dependency audit (production dependencies, high and critical fail the job)
         shell: powershell
         run: npm audit --omit=dev --audit-level=high

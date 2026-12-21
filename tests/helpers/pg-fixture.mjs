@@ -33,8 +33,11 @@ export async function startPg() {
   if (asPg) { const r = spawnSync("chown", ["postgres", dir]); if (r.status !== 0) throw new Error("chown_failed"); }
   const run = (cmd, args, opts = {}) => {
     const full = path.join(bin, exe(cmd));
+    /* pg_ctl start leaves the server running in the background; if it inherited OUR pipes, spawnSync would wait for them to close forever (seen on Windows). Its output goes to the -l log file. */
+    if (cmd === "pg_ctl" && args.includes("start")) opts = { ...opts, stdio: "ignore" };
+    opts = { timeout: 120_000, ...opts };
     const r = asPg ? spawnSync("runuser", ["-u", "postgres", "--", full, ...args], { encoding: "utf8", ...opts }) : spawnSync(full, args, { encoding: "utf8", ...opts });
-    if (r.status !== 0) throw new Error(cmd + "_failed: " + String(r.stderr || r.stdout || r.error).slice(0, 600)); return r;
+    if (r.status !== 0) { let log = ""; try { log = fs.readFileSync(path.join(dir, "server.log"), "utf8").slice(-600); } catch { /* no log yet */ } throw new Error(cmd + "_failed: " + String(r.stderr || r.stdout || r.error).slice(0, 600) + " | " + log); } return r;
   };
   const pw = () => crypto.randomBytes(18).toString("base64url");
   const adminPw = pw(), pwfile = path.join(dir, "pw"); fs.writeFileSync(pwfile, adminPw + "\n"); if (asPg) spawnSync("chown", ["postgres", pwfile]);
