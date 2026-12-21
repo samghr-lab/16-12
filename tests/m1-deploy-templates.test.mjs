@@ -18,7 +18,7 @@ test("D-1: Dockerfile: multi-stage, lockfile install without scripts, non-root r
   assert.match(d, /npm ci --omit=dev --ignore-scripts/); assert.match(d, /^USER node$/m); assert.match(d, /^HEALTHCHECK /m); assert.match(d, /^CMD \["node", "tools\/start\.mjs"\]/m); assert.equal((d.match(/^FROM /gm) || []).length, 2);
   assert.doesNotMatch(d, /:latest\b/); assert.doesNotMatch(d, /^(ENV|ARG)\s+\w*(KEY|SECRET|PASSWORD|TOKEN)\w*=/im);
   for (const c of d.split("\n").filter((l) => l.startsWith("COPY") && !l.includes("--from"))) assert.doesNotMatch(c, /tests|docs|\.git|\.env|agent|\*/, c);
-  assert.match(d, /pin by DIGEST/i, "the digest-pinning owner action is stated");
+  assert.equal((d.match(/^FROM node:22-bookworm-slim@sha256:[0-9a-f]{64}/gm) || []).length, 2, "both stages pinned by digest");
 });
 test("D-2: .dockerignore keeps secrets, git history, tests and the agents out of the build context", () => {
   const i = read(".dockerignore").split("\n"); for (const x of [".git", "node_modules", "tests", "agent", ".env", "*.pem", "*.key", "*.pfx", ".app-data"]) assert.ok(i.includes(x), x);
@@ -26,7 +26,7 @@ test("D-2: .dockerignore keeps secrets, git history, tests and the agents out of
 test("D-3: compose (staging): no published ports, no database container, hardened containers, tunnel shares the app namespace, secrets mounted read-only", () => {
   const c = read("deploy/docker-compose.staging.yml");
   assert.doesNotMatch(c, /^\s*ports:/m); assert.doesNotMatch(c, /postgres:|image:\s*postgres/); assert.equal((c.match(/read_only: true/g) || []).length, 2); assert.equal((c.match(/cap_drop: \["ALL"\]/g) || []).length, 2); assert.equal((c.match(/no-new-privileges:true/g) || []).length, 2);
-  assert.match(c, /network_mode: "service:app"/); assert.match(c, /:ro\b/); assert.doesNotMatch(c, /privileged|network_mode: "?host|pid: "?host|docker\.sock/); assert.doesNotMatch(c, /:latest\b/);
+  assert.match(c, /network_mode: "service:app"/); assert.match(c, /:ro\b/); assert.doesNotMatch(c, /privileged|network_mode: "?host|pid: "?host|docker\.sock/); assert.doesNotMatch(c, /:latest\b/); assert.match(c, /cloudflared:[0-9.]+@sha256:[0-9a-f]{64}/, "tunnel image pinned by digest");
 });
 test("D-4: env example holds <placeholders> only (the P7-SC3 rule), never a real-looking secret; Cloudflare template verifies the origin certificate (no noTLSVerify)", () => {
   const e = read("deploy/staging.env.example"); for (const l of e.split("\n").filter((x) => /^[A-Z_]+=/.test(x))) { const v = l.split("=").slice(1).join("="); assert.match(v, /^<[^>]*>$/, l); }
