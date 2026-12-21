@@ -16,6 +16,11 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
+      - name: Print the digests of the base images (information only, used to pin them in Dockerfile and compose)
+        run: |
+          for img in node:22-bookworm-slim cloudflare/cloudflared:2024.12.2; do
+            echo "DIGEST $img $(docker buildx imagetools inspect "$img" --format '{{.Manifest.Digest}}')"
+          done
       - name: Build image (no push)
         run: docker build --pull --tag velohood-server:ci .
       - name: Image runs as a non-root user and ships no tests, docs, agents or secrets
