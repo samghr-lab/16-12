@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [m1/**]
-    paths: ["lib/store/**", "lib/platform/**", "tests/m1-*.test.mjs", "tests/helpers/pg-fixture.mjs", "tools/db-migrate.mjs", "tools/healthcheck.mjs", "package.json", "package-lock.json", ".github/workflows/m1-ci.yml"]
+    paths: ["lib/store/**", "lib/platform/**", "tests/m1-*.test.mjs", "tests/helpers/pg-fixture.mjs", "tools/db-migrate.mjs", "tools/healthcheck.mjs", "tools/start.mjs", "package.json", "package-lock.json", ".github/workflows/m1-ci.yml"]
 permissions:
   contents: read
 jobs:
