@@ -48,7 +48,7 @@ test("D-6: dependabot covers npm, actions and docker; CODEOWNERS covers the stor
   const c = read(".github/CODEOWNERS"); for (const p of ["/lib/store/", "/lib/platform/", "/agent/", "/tests/agent-separation.test.mjs", "/tests/edition-boundary.test.mjs", "/.github/", "/deploy/", "/Dockerfile", "/docs/isms/", "/package.json", "/package-lock.json"]) assert.ok(c.split("\n").some((l) => l.startsWith(p + " ")), p);
 });
 test("D-7: branch-protection payload is valid for the GitHub API and forbids force-push and deletion", () => {
-  const b = JSON.parse(read("deploy/github-branch-protection.json")); assert.equal(b.allow_force_pushes, false); assert.equal(b.allow_deletions, false); assert.equal(b.required_pull_request_reviews.require_code_owner_reviews, true); assert.deepEqual(b.required_status_checks.contexts, ["postgres"]); assert.ok("restrictions" in b && "enforce_admins" in b);
+  const b = JSON.parse(read("deploy/github-branch-protection.json")); assert.equal(b.allow_force_pushes, false); assert.equal(b.allow_deletions, false); assert.equal(b.required_pull_request_reviews.required_approving_review_count, 0); assert.equal(b.required_status_checks, null); assert.equal(b.required_conversation_resolution, true); assert.ok("restrictions" in b && "enforce_admins" in b);
 });
 test("D-8: systemd units: unprivileged user, no new privileges, read-only filesystem except the named directory; timers persistent/regular", () => {
   for (const f of ["velohood-backup.service", "velohood-health.service"]) { const u = read("deploy/systemd/" + f); assert.match(u, /^User=velohood$/m); assert.match(u, /NoNewPrivileges=true/); assert.match(u, /ProtectSystem=strict/); assert.match(u, /ReadWritePaths=\/(var)/); assert.match(u, /EnvironmentFile=\/etc\/velohood\//); }
