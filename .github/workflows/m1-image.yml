@@ -5,7 +5,7 @@ on:
   workflow_dispatch:
   push:
     branches: [m1/**]
-    paths: ["Dockerfile", ".dockerignore", "package.json", "package-lock.json", "lib/**", "tools/**", ".github/workflows/m1-image.yml"]
+    paths: ["Dockerfile", ".dockerignore", "package.json", "package-lock.json", "lib/**", "tools/**", "scenario-gym/**", "public/app/**", ".github/workflows/m1-image.yml"]
 permissions:
   contents: read
 jobs:
