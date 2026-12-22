@@ -49,9 +49,11 @@ test("APG-3: pg config: remote host needs TLS, admin roles are refused, bad valu
   const remote = ok("postgres://vd_app:secretsecretsecret@db.eu.example.com/velohood"); assert.equal(remote.ssl.rejectUnauthorized, true); assert.equal(remote.port, 5432); assert.equal(remote.statement_timeout, 15000);
   for (const m of ["disable", "allow", "prefer"]) assert.throws(() => ok(`postgres://vd_app:secretsecretsecret@db.eu.example.com/velohood?sslmode=${m}`), /needs TLS/);
   for (const u of ["", "mysql://a:b@h/d", "postgres://vd_app@h/d", "postgres://:pw@h/d", "postgres://vd_app:pw@h", "not a url"]) assert.throws(() => ok(u), /refused/, u);
-  for (const user of ["postgres", "vdadmin", "root", "vd_owner", "vd_backup", "Postgres"]) assert.throws(() => ok(`postgres://${user}:secretsecretsecret@127.0.0.1/velohood`), /runtime role/, user);
+  for (const user of ["postgres", "vdadmin", "root", "vd_owner", "vd_backup", "vd_restore", "Postgres"]) assert.throws(() => ok(`postgres://${user}:secretsecretsecret@127.0.0.1/velohood`), /runtime role/, user);
   assert.throws(() => ok("postgres://vd_app:x@127.0.0.1/velohood", { VD_PG_POOL: "0" }), /VD_PG_POOL/); assert.throws(() => ok("postgres://vd_app:x@127.0.0.1/velohood", { VD_PG_POOL: "abc" }), /VD_PG_POOL/);
   assert.throws(() => ok("postgres://vd_app:x@db.example.com/velohood", { VD_PG_CA: "/no/such/file" }), /VD_PG_CA/);
   assert.equal(ok("postgres://vd_app:p%40ss%3Aw@127.0.0.1/velohood").password, "p@ss:w");
+  const v6 = ok("postgres://vd_app:secretsecretsecret@[::1]:5432/velohood"); assert.equal(v6.host, "::1", "brackets removed for the driver"); assert.equal(v6.ssl, false, "::1 is loopback");
+  assert.equal(ok("postgres://vd_app:x@[2001:db8::1]/velohood").ssl.rejectUnauthorized, true, "a remote IPv6 host needs TLS");
 });
 test("APG-4: an unknown VD_STORE value is refused", () => { assert.throws(() => openStores({ dataDir: "x", env: { VD_STORE: "mongo" } }), /VD_STORE must be/); });

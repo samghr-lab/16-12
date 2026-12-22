@@ -3,6 +3,7 @@ Description=VeloHood health check and alert
 [Service]
 Type=oneshot
 User=velohood
+WorkingDirectory=/opt/velohood
 EnvironmentFile=/etc/velohood/health.env
 ExecStart=/usr/bin/node /opt/velohood/tools/health-check.mjs
 NoNewPrivileges=true

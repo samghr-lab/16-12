@@ -89,7 +89,7 @@ test("BAK-4: RESTORE DRILL into a separate empty database: every record identica
     const r = await runBackup({ store: all, secret: SECRET, dir });
     await provision((db) => new pg.Pool(server.adminConn(db)), { database: "drilldb", roles: server.roles, passwords: server.passwords });
     const own = new pg.Pool(server.conn(server.roles.owner, "drilldb")); await migrate(own, { roles: server.roles }); await own.end();
-    const dpool = new pg.Pool(server.conn(server.roles.backup, "drilldb")), target = createPgStore({ pool: dpool, scope: "all" });
+    const dpool = new pg.Pool(server.conn(server.roles.restore, "drilldb")), target = createPgStore({ pool: dpool, scope: "all" });
     try {
       const d = await restoreDrill({ file: r.file, secret: SECRET, target, source: all }); assert.equal(d.ok, true, JSON.stringify(d)); assert.equal(d.missing, 0); assert.equal(d.different, 0); assert.equal(d.restored, r.count); assert.equal(d.sourceOnly, 0); assert.equal(d.changedSinceBackup, 0);
       const dapp = new pg.Pool(server.conn(server.roles.app, "drilldb")); try {

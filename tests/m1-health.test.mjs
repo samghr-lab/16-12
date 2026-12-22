@@ -51,6 +51,18 @@ test("H-2: database check is CRIT when the database is down, and when RLS has be
   } finally { await own.end(); }
   assert.equal((await lv(mon({}), "database")).level, "crit", "no store configured is not 'ok'");
 });
+test("H-2b: database check is CRIT when the connected role bypasses RLS (superuser, BYPASSRLS) or when the tenant policy was replaced (independent review of PR #17)", { skip: skipPg }, async () => {
+  const adm = new pg.Pool(server.adminConn("velohood")), own = new pg.Pool(server.conn(server.roles.owner)); const pw = server.passwords.vd_app; const made = [];
+  try {
+    for (const [name, attrs] of [["h_super", "SUPERUSER"], ["h_bypass", "BYPASSRLS"]]) { await adm.query(`CREATE ROLE ${name} LOGIN PASSWORD '${pw}' ${attrs}`); made.push(name); await adm.query(`GRANT CONNECT ON DATABASE velohood TO ${name}`); await adm.query(`GRANT USAGE ON SCHEMA public TO ${name}`); }
+    for (const name of made) { const p = new pg.Pool({ ...server.conn(server.roles.app), user: name }); try { const r = await createPgStore({ pool: p }).ping(); assert.equal(r.roleBypassesRls, true, name); const m = await lv(mon({ store: createPgStore({ pool: p }) }), "database"); assert.equal(m.level, "crit", name); assert.match(m.message, /bypasses row level security/); } finally { await p.end(); } }
+    const good = await createPgStore({ pool: app }).ping(); assert.equal(good.roleBypassesRls, false); assert.equal(good.policyInPlace, true);
+    await own.query("DROP POLICY vd_app_rows ON vd_kv"); await own.query("CREATE POLICY vd_app_rows ON vd_kv FOR ALL TO vd_app USING (true) WITH CHECK (true)");
+    const bad = await lv(mon({ store: createPgStore({ pool: app }) }), "database"); assert.equal(bad.level, "crit"); assert.match(bad.message, /policy is missing or has an unexpected definition/);
+    await own.query("DROP POLICY vd_app_rows ON vd_kv"); await own.query("CREATE POLICY vd_app_rows ON vd_kv AS PERMISSIVE FOR ALL TO vd_app USING (tenant_id IS NOT DISTINCT FROM nullif(current_setting('vd.tenant', true), '')) WITH CHECK (tenant_id IS NOT DISTINCT FROM nullif(current_setting('vd.tenant', true), ''))");
+    assert.equal((await lv(mon({ store: createPgStore({ pool: app }) }), "database")).level, "ok", "restored policy is healthy again");
+  } finally { for (const n of made) await adm.query(`DROP ROLE IF EXISTS ${n}`).catch(() => {}); await adm.end(); await own.end(); }
+});
 test("H-3: disk thresholds (warn <20% free, crit <10%), unreadable volume is crit", async () => {
   const fake = (pct) => async () => ({ bavail: pct, blocks: 100 });
   assert.equal((await lv(mon({ diskPaths: ["/a"], statfs: fake(50) }), "disk")).level, "ok"); assert.equal((await lv(mon({ diskPaths: ["/a"], statfs: fake(15) }), "disk")).level, "warn"); assert.equal((await lv(mon({ diskPaths: ["/a"], statfs: fake(5) }), "disk")).level, "crit");
@@ -71,7 +83,7 @@ test("H-5: backup freshness (ok <26 h, warn, crit >50 h, none = crit)", { skip: 
 });
 test("H-6: key ring check never prints a key and is crit when the current key is missing", async () => {
   const ok = await lv(mon({ keyring: { keys: { k1: Buffer.alloc(32, 9) }, current: "k1" } }), "keys"); assert.equal(ok.level, "ok"); assert.equal(JSON.stringify(ok).includes("CQkJ"), false);
-  assert.equal((await lv(mon({ keyring: { keys: {}, current: "" } }), "keys")).level, "crit");
+  assert.equal((await lv(mon({ keyring: { keys: {}, current: "" } }), "keys")).level, "crit"); assert.equal((await lv(mon({}), "keys")).level, "ok", "no key ring given: the monitor does not need the master keys"); assert.match((await lv(mon({}), "keys")).message, /not checked/);
 });
 test("H-7: a crashing check is crit, never silently ok; overall level is the worst", async () => {
   const m = mon({ store: { ping: async () => { throw new Error("boom"); } }, tlsCertFile: "x", readFile: () => CERT }); const r = await m.run(); assert.equal(r.level, "crit"); assert.equal(r.results.find((x) => x.check === "tls").level, "ok");
@@ -110,7 +122,7 @@ test("R-1: /readyz answers 200/503 with no detail, is cached, treats a throwing 
 });
 
 test("N-4: ntfy sink: secret topic enforced, https only, headers ASCII, body = reason + time + host and nothing else, failures and redirects reported", async () => {
-  for (const bad of ["https://ntfy.sh/alerts", "https://ntfy.sh/abcdefghijklmnopqrstuvwx", "https://ntfy.sh/", "https://u:p@ntfy.sh/aB3dE6gH9jK2mN5pQ8sT1", "http://ntfy.sh/aB3dE6gH9jK2mN5pQ8sT1", "nope"]) assert.throws(() => ntfySink(bad), /ntfy_/, bad);
+  for (const bad of ["https://ntfy.sh/alerts", "https://ntfy.sh/velohood-staging-alerts", "https://ntfy.sh/password12345678901234", "https://ntfy.sh/aaaaaaaaaaaaaaaaaaaaaaaa1", "https://ntfy.sh/abcdefghijklmnopqrstuvwx", "https://ntfy.sh/", "https://u:p@ntfy.sh/aB3dE6gH9jK2mN5pQ8sT1", "http://ntfy.sh/aB3dE6gH9jK2mN5pQ8sT1", "nope"]) assert.throws(() => ntfySink(bad), /ntfy_/, bad);
   const TOPIC = "aB3dE6gH9jK2mN5pQ8sT1vX"; ntfySink("https://ntfy.sh/" + TOPIC);
   let seen = null, mode = "ok"; const srv = http.createServer((q, a) => { let b = ""; q.on("data", (d) => (b += d)); q.on("end", () => { seen = { url: q.url, h: q.headers, body: b }; if (mode === "redirect") { a.writeHead(302, { location: "http://127.0.0.1:1/x" }); a.end(); } else { a.writeHead(mode === "ok" ? 200 : 403); a.end("{}"); } }); });
   await new Promise((r) => srv.listen(0, "127.0.0.1", r)); const sink = ntfySink("http://127.0.0.1:" + srv.address().port + "/" + TOPIC);
@@ -121,4 +133,15 @@ test("N-4: ntfy sink: secret topic enforced, https only, headers ASCII, body = r
     await sink({ level: "warn", check: "d\u0627\u0644isk", message: "m", at: "t", host: "h" }); assert.ok(/^[\x20-\x7e]+$/.test(seen.h.title), "header stays ASCII");
     mode = "403"; await assert.rejects(() => sink({ level: "crit", check: "x", message: "m", at: "t", host: "h" }), /ntfy_status_403/); mode = "redirect"; await assert.rejects(() => sink({ level: "crit", check: "x", message: "m", at: "t", host: "h" }));
   } finally { srv.close(); }
+});
+
+test("H-8: a forged or future-dated file named like a backup does not count as a fresh backup (structural check)", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vd-hf-")); try {
+    const t0 = Date.UTC(2026, 11, 10); const mk = (name, o) => fs.writeFileSync(path.join(dir, name), JSON.stringify(o));
+    mk("vdbackup-20260101T000000Z-aaaaaaaa.json", { createdAt: t0 + 365 * 86400_000 }); mk("vdbackup-20260101T000001Z-bbbbbbbb.json", { createdAt: t0, entries: [], mac: "m" }); mk("vdbackup-20260101T000002Z-cccccccc.json", { createdAt: t0 + 3_600_000, entries: [], mac: "m", digest: "d" });
+    const m = createHealthMonitor({ backupDir: dir, now: () => t0 + 7_200_000 }); return m.run().then((r) => { const b = r.results.find((x) => x.check === "backup"); assert.equal(b.level, "ok"); assert.match(b.message, /1\.0 h old/, "only the well-formed, non-future bundle counts"); });
+  } finally { setTimeout(() => fs.rmSync(dir, { recursive: true, force: true }), 500); }
+});
+test("N-5: a corrupt alert state file (null, array, wrong shapes) is treated as empty, not a crash", async () => {
+  for (const bad of [null, [], "x", 5, { database: null }, { database: "x" }, { database: { level: 5 } }]) { const r = await notify({ report: rep("crit"), state: bad, sink: async () => {}, now: () => 9 }); assert.equal(r.sent.length, 1, JSON.stringify(bad)); assert.equal(r.state.database.level, "crit"); }
 });

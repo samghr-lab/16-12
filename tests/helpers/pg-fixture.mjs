@@ -47,7 +47,7 @@ export async function startPg() {
   fs.appendFileSync(path.join(data, "postgresql.conf"), `\nlisten_addresses='127.0.0.1'\nport=${port}\nunix_socket_directories=''\nfsync=off\nsynchronous_commit=off\nfull_page_writes=off\nmax_connections=60\nlog_min_messages=warning\n`);
   run("pg_ctl", ["-D", data, "-l", path.join(dir, "server.log"), "-w", "-t", "60", "start"]);
   const admin = { host: "127.0.0.1", port, user: "vdadmin", password: adminPw, database: "postgres" };
-  const roles = { owner: "vd_owner", app: "vd_app", backup: "vd_backup" }, passwords = { vd_owner: pw(), vd_app: pw(), vd_backup: pw() };
+  const roles = { owner: "vd_owner", app: "vd_app", backup: "vd_backup", restore: "vd_restore" }, passwords = { vd_owner: pw(), vd_app: pw(), vd_backup: pw(), vd_restore: pw() };
   let stopped = false;
   const self = {
     dir, port, admin, roles, passwords, logFile: path.join(dir, "server.log"),

@@ -1,6 +1,6 @@
 /* Scheduled backup (systemd timer / cron, see deploy/systemd). Uses the BACKUP role, never the server's.
    Env: VD_PG_BACKUP_URL, VD_BACKUP_SECRET (base64, >=32 bytes, NOT a store key), VD_BACKUP_DIR, VD_BACKUP_RETENTION_DAYS (7..90, default 35), VD_PG_CA
-   --drill: restore the newest bundle into the EMPTY database VD_PG_DRILL_URL (a different database, same backup role) and compare. Exit 0 only on success. */
+   --drill: restore the newest bundle into the EMPTY database VD_PG_DRILL_URL (a different database, the RESTORE role: read + insert) and compare. The daily backup job itself holds the READ-ONLY backup role. Exit 0 only on success. */
 import pg from "pg";
 import { pgConfigFromEnv } from "../lib/store/pg-config.mjs";
 import { createPgStore } from "../lib/store/pg-store.mjs";

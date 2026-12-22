@@ -109,10 +109,23 @@ P("the global view refuses tenant keys, a company view refuses another company's
   await assert.rejects(() => a.get("t/globex-inc/x"), /tenant_mismatch/); await assert.rejects(() => a.list("t/globex-inc/"), /tenant_mismatch/); await assert.rejects(() => a.putIfNew("g/global-from-tenant", {}), /.*/);
   assert.throws(() => base.forTenant("../x"), /bad_tenant/); assert.throws(() => base.forTenant("ab"), /bad_tenant/);
 });
-P("ping reports that row level security is enabled and forced", async () => { const r = await createPgStore({ pool }).ping(); assert.deepEqual(r, { ok: true, rls: true, forced: true }); });
+P("ping reports RLS enabled and forced, the tenant policy in place, and a runtime role that does not bypass RLS", async () => { const r = await createPgStore({ pool }).ping(); assert.deepEqual(r, { ok: true, rls: true, forced: true, roleBypassesRls: false, policyInPlace: true }); });
 P("an unreachable database makes every operation THROW (never null / false)", async () => {
   const dead = new pg.Pool({ ...server.conn(server.roles.app), port: 1, connectionTimeoutMillis: 800 }); const s = createPgStore({ pool: dead });
   await assert.rejects(() => s.get("g/x")); await assert.rejects(() => s.putIfNew("g/x", {})); await assert.rejects(() => s.list("g/")); await dead.end();
+});
+P("a backend killed between two statements makes the operation REJECT, it does not crash the process (client error listener)", async () => {
+  const { spawnSync } = await import("node:child_process"); const fs2 = await import("node:fs"); const code = `
+    import { createRequire } from "node:module"; const pg = createRequire(${JSON.stringify(import.meta.url)})("pg"); import { createPgStore } from ${JSON.stringify(new URL("../lib/store/pg-store.mjs", import.meta.url).href)};
+    const cfg = JSON.parse(process.env.CFG), adminCfg = JSON.parse(process.env.ADMIN);
+    const admin = new pg.Pool(adminCfg), pool = new pg.Pool({ ...cfg, max: 2, application_name: "victim-" + process.pid }); pool.on("error", () => {});
+    const realConnect = pool.connect.bind(pool);
+    pool.connect = async () => { const c = await realConnect(); const q = c.query.bind(c); let n = 0; c.query = async (...a) => { const r = await q(...a); if (++n === 1) { await admin.query("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = $1", ["victim-" + process.pid]); await new Promise((r2) => setTimeout(r2, 150)); } return r; }; return c; };
+    const r = await createPgStore({ pool }).forTenant("acme-corp").get("t/acme-corp/x").then(() => "resolved", () => "rejected");
+    await new Promise((r2) => setTimeout(r2, 400)); console.log("RESULT " + r); await admin.end(); process.exit(0);`;
+  const f = (await import("node:path")).join(server.dir, "crash.mjs"); fs2.writeFileSync(f, code);
+  const r = spawnSync(process.execPath, [f], { encoding: "utf8", timeout: 60000, env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, CFG: JSON.stringify(server.conn(server.roles.app)), ADMIN: JSON.stringify(server.adminConn("velohood")) } });
+  assert.equal(r.status, 0, r.stderr.slice(0, 400)); assert.match(r.stdout, /RESULT rejected/);
 });
 P("tenant context never leaks between operations on a pooled connection (pool of ONE connection)", async () => {
   const one = new pg.Pool({ ...server.conn(server.roles.app), max: 1 }), base = createPgStore({ pool: one }), a = base.forTenant("acme-corp");

@@ -52,6 +52,11 @@ test("D-7: branch-protection payload is valid for the GitHub API and forbids for
 });
 test("D-8: systemd units: unprivileged user, no new privileges, read-only filesystem except the named directory; timers persistent/regular", () => {
   for (const f of ["velohood-backup.service", "velohood-health.service"]) { const u = read("deploy/systemd/" + f); assert.match(u, /^User=velohood$/m); assert.match(u, /NoNewPrivileges=true/); assert.match(u, /ProtectSystem=strict/); assert.match(u, /ReadWritePaths=\/(var)/); assert.match(u, /EnvironmentFile=\/etc\/velohood\//); }
+  for (const f of ["velohood-backup.service", "velohood-health.service"]) assert.match(read("deploy/systemd/" + f), /^WorkingDirectory=\/opt\/velohood$/m, f);
+  const h = read("deploy/health.env.example"), b = read("deploy/backup.env.example");
+  for (const t of [h, b]) for (const l of t.split("\n").filter((x) => /^[A-Z_]+=/.test(x))) assert.match(l.split("=").slice(1).join("="), /^<[^>]*>$/, l);
+  assert.doesNotMatch(h, /VD_STORE_KEYS=/, "the health tool needs no master keys"); assert.match(h, /VD_HEALTH_STATE=<\/var\/lib\/velohood\//, "state file inside ReadWritePaths"); assert.match(read("deploy/systemd/velohood-health.service"), /ReadWritePaths=\/var\/lib\/velohood/);
+  assert.match(b, /VD_PG_BACKUP_URL=<postgres:\/\/vd_backup:/); assert.match(b, /vd_restore/); assert.match(read("deploy/systemd/velohood-backup.service"), /ReadWritePaths=\/var\/backups\/velohood/);
   assert.match(read("deploy/systemd/velohood-backup.timer"), /Persistent=true/); assert.match(read("deploy/systemd/velohood-health.timer"), /OnUnitActiveSec=5min/);
 });
 test("D-9: runtime closure: a copy of EXACTLY the paths the Dockerfile copies loads the server and stops at the bootstrap check (nothing missing at import time)", () => {

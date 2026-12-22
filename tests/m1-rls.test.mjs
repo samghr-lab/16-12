@@ -69,7 +69,7 @@ test("RLS-8: the declared company is TRANSACTION-local: the next transaction on 
 test("RLS-9: the runtime role cannot switch off or bypass the policy", { skip }, async () => {
   const r = await app.query("SELECT rolsuper, rolbypassrls, rolcreaterole, rolcreatedb, rolreplication FROM pg_roles WHERE rolname = current_user");
   assert.deepEqual(r.rows[0], { rolsuper: false, rolbypassrls: false, rolcreaterole: false, rolcreatedb: false, rolreplication: false });
-  for (const sql of ["ALTER TABLE vd_kv DISABLE ROW LEVEL SECURITY", "ALTER TABLE vd_kv NO FORCE ROW LEVEL SECURITY", "DROP POLICY vd_app_rows ON vd_kv", "TRUNCATE vd_kv", "DROP TABLE vd_kv", "CREATE POLICY p ON vd_kv USING (true)", "ALTER TABLE vd_kv OWNER TO vd_app", "CREATE TABLE evil (x int)", "SET ROLE vd_owner", "SET ROLE vd_backup", "SET SESSION AUTHORIZATION vd_owner"])
+  for (const sql of ["ALTER TABLE vd_kv DISABLE ROW LEVEL SECURITY", "ALTER TABLE vd_kv NO FORCE ROW LEVEL SECURITY", "DROP POLICY vd_app_rows ON vd_kv", "TRUNCATE vd_kv", "DROP TABLE vd_kv", "CREATE POLICY p ON vd_kv USING (true)", "ALTER TABLE vd_kv OWNER TO vd_app", "CREATE TABLE evil (x int)", "SET ROLE vd_owner", "SET ROLE vd_backup", "SET ROLE vd_restore", "SET SESSION AUTHORIZATION vd_owner"])
     await assert.rejects(() => app.query(sql), (e) => /permission denied|must be owner|must be superuser|not permitted|permission/i.test(e.message), sql);
   await app.query("GRANT ALL ON vd_kv TO PUBLIC");   // a non-owner's GRANT is a no-op with a warning: prove nothing changed
   assert.deepEqual((await app.query("SELECT privilege_type FROM information_schema.table_privileges WHERE table_name='vd_kv' AND grantee = 'vd_app' ORDER BY 1")).rows.map((r) => r.privilege_type), ["DELETE", "INSERT", "SELECT", "UPDATE"]);
@@ -83,12 +83,22 @@ test("RLS-10: tenant_id is GENERATED from the key: it cannot be supplied or edit
   for (const bad of ["t/ab/x", "t//x", "t/-x-y/x", "t/acme-corp/../x", "t/ac me/x", "t/", "../x", "a//b"]) await assert.rejects(() => as(undefined, (c) => c.query("INSERT INTO vd_kv (key, value, etag) VALUES ($1, '{}', 'x')", [bad])), (e) => ["23514", "42501"].includes(e.code), bad);
   await assert.rejects(() => as("acme-corp", (c) => c.query("INSERT INTO vd_kv (key, value, etag) VALUES ('t/acme-corp/e', '{}', '')")), (e) => e.code === "23514");
 });
-test("RLS-11: the backup role reads every company, may insert (restore), and can NOT update or delete", { skip }, async () => {
+test("RLS-11: the backup role reads every company and can change NOTHING; the restore role (operator only) reads, inserts, and can not update or delete", { skip }, async () => {
   const all = (await backup.query("SELECT key FROM vd_kv ORDER BY key")).rows.map((r) => r.key); assert.deepEqual(all, ["global/reg1", "t/acme-corp/a1", "t/acme-corp/a2", "t/globex-inc/g1"]);
-  await backup.query("INSERT INTO vd_kv (key, value, etag) VALUES ('t/acme-corp/restored', '{}', 'r1')");
-  await assert.rejects(() => backup.query("UPDATE vd_kv SET value = '{}'"), (e) => e.code === "42501"); await assert.rejects(() => backup.query("DELETE FROM vd_kv"), (e) => e.code === "42501"); await assert.rejects(() => backup.query("TRUNCATE vd_kv"), (e) => e.code === "42501");
+  for (const sql of ["INSERT INTO vd_kv (key, value, etag) VALUES ('t/acme-corp/squat', '{}', 'r1')", "INSERT INTO vd_kv (key, value, etag) VALUES ('global/squat', '{}', 'r1')", "UPDATE vd_kv SET value = '{}'", "DELETE FROM vd_kv", "TRUNCATE vd_kv"]) await assert.rejects(() => backup.query(sql), (e) => e.code === "42501", sql);
+  const restore = new pg.Pool(server.conn(server.roles.restore)); try {
+    assert.equal((await restore.query("SELECT count(*)::int n FROM vd_kv")).rows[0].n, 4);
+    await restore.query("INSERT INTO vd_kv (key, value, etag) VALUES ('t/acme-corp/restored', '{}', 'r1')");
+    for (const sql of ["UPDATE vd_kv SET value = '{}'", "DELETE FROM vd_kv", "TRUNCATE vd_kv"]) await assert.rejects(() => restore.query(sql), (e) => e.code === "42501", sql);
+  } finally { await restore.end(); }
   assert.deepEqual(await keys("acme-corp"), ["t/acme-corp/a1", "t/acme-corp/a2", "t/acme-corp/restored"]);
   await as("acme-corp", (c) => c.query("DELETE FROM vd_kv WHERE key = 't/acme-corp/restored'"));
+});
+test("RLS-14: DOCUMENTED LIMIT (independent review of PR #17): SQL injected into a vd_app session CAN declare another company, so RLS is not a defence against SQL injection. If this test starts failing the design has been strengthened: update docs/design/M1-security-review.md", { skip }, async () => {
+  const rows = (await as("acme-corp", (c) => c.query("SELECT set_config('vd.tenant','globex-inc',true)").then(() => c.query("SELECT key FROM vd_kv")))).rows.map((r) => r.key); assert.deepEqual(rows, ["t/globex-inc/g1"]);
+});
+test("RLS-15: the runtime, backup and restore roles can not connect to the cluster's other databases (postgres, template1)", { skip }, async () => {
+  for (const role of [server.roles.app, server.roles.backup, server.roles.restore]) for (const db of ["postgres", "template1"]) { const c = new pg.Client(server.conn(role, db)); await assert.rejects(() => c.connect(), /permission denied|not permitted|CONNECT/i, role + " -> " + db); await c.end().catch(() => {}); }
 });
 test("RLS-12: FORCE ROW LEVEL SECURITY: even the table OWNER sees no row (it has no policy), so a leaked owner password does not expose the data directly", { skip }, async () => {
   assert.equal((await owner.query("SELECT count(*)::int n FROM vd_kv")).rows[0].n, 0);
