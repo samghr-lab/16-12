@@ -5,7 +5,7 @@ import crypto from "node:crypto";
 import { openStores, bootstrapOwner } from "../lib/platform/app.mjs";
 const arg = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : undefined; };
 if (process.argv.includes("--new-keys")) {
-  console.log("VD_STORE_KEYS=k1:" + crypto.randomBytes(32).toString("base64") + "\nVD_STORE_KEY_CURRENT=k1\n# keep these outside the repository; losing them makes the data unreadable");
+  console.log("VD_STORE_KEYS=k1:" + crypto.randomBytes(32).toString("base64") + "\nVD_STORE_KEY_CURRENT=k1\nVD_RLS_KEY=r1:" + crypto.randomBytes(32).toString("base64") + "\n# VD_RLS_KEY is used with VD_STORE=postgres only (give the SAME value to db-migrate)\n# keep these outside the repository; losing them makes the data unreadable");
 } else {
   const login = arg("--login"); if (!login) { console.error("usage: --new-keys | --login <name> [--name <display name>]"); process.exit(1); }
   let s; try { s = openStores({ dataDir: process.env.VD_DATA_DIR || "./.app-data" }); } catch (e) { console.error(String(e.message)); process.exit(2); }

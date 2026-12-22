@@ -6,14 +6,14 @@ import { pgConfigFromEnv } from "../lib/store/pg-config.mjs";
 import { migrate, provision } from "../lib/store/pg-migrate.mjs";
 import { totpAt, stepOf } from "../lib/platform/totp.mjs";
 import { injected } from "../tools/start.mjs";
-import { pgAvailable, pgRequired, startPg, provisioned, pg } from "./helpers/pg-fixture.mjs";
+import { pgAvailable, pgRequired, startPg, provisioned, pg, PROOF_KEY, PROOF_ENV } from "./helpers/pg-fixture.mjs";
 
 const HAVE_PG = pgAvailable(), skip = HAVE_PG ? false : "no PostgreSQL server binaries";
 if (!HAVE_PG && pgRequired()) test("PG-REQUIRED: server binaries present", () => assert.fail("VELODESK_REQUIRE_PG=1 but no PostgreSQL server binaries found"));
 let server, url;
 before(async () => { if (!HAVE_PG) return; server = await startPg(); await provisioned(server, { migrate, provision }); url = `postgres://vd_app:${server.passwords.vd_app}@127.0.0.1:${server.port}/velohood`; });
 after(async () => { if (server) await server.stop(); });
-const envFor = () => ({ VD_STORE: "postgres", VD_PG_URL: url, VD_STORE_KEYS: "k1:" + crypto.randomBytes(32).toString("base64"), VD_STORE_KEY_CURRENT: "k1" });
+const envFor = () => ({ VD_STORE: "postgres", VD_PG_URL: url, VD_RLS_KEY: PROOF_ENV, VD_STORE_KEYS: "k1:" + crypto.randomBytes(32).toString("base64"), VD_STORE_KEY_CURRENT: "k1" });
 
 test("APG-1: the server boots on Postgres, an owner logs in with access key + TOTP, a ticket is stored ENCRYPTED and tagged with its company by the database", { skip }, async () => {
   const env = { ...envFor(), VD_OPS: "1" }; let clock = Date.now(); const now = () => clock, tick = () => (clock += 31_000);

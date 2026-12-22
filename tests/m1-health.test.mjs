@@ -10,7 +10,7 @@ import { createHttpServer } from "../lib/platform/http-server.mjs";
 import { createPgStore } from "../lib/store/pg-store.mjs";
 import { migrate, provision } from "../lib/store/pg-migrate.mjs";
 import { runBackup } from "../lib/store/backup-runner.mjs";
-import { pgAvailable, pgRequired, startPg, provisioned, pg } from "./helpers/pg-fixture.mjs";
+import { pgAvailable, pgRequired, startPg, provisioned, pg, PROOF_KEY, PROOF_ENV } from "./helpers/pg-fixture.mjs";
 
 const HAVE_PG = pgAvailable(), skipPg = HAVE_PG ? false : "no PostgreSQL server binaries";
 if (!HAVE_PG && pgRequired()) test("PG-REQUIRED: server binaries present", () => assert.fail("VELODESK_REQUIRE_PG=1 but no PostgreSQL server binaries found"));
@@ -41,13 +41,13 @@ after(async () => { if (app) await app.end(); if (server) await server.stop(); }
 const mon = (o = {}) => createHealthMonitor({ now: () => CERT_END - 100 * 86400_000, ...o });
 const lv = async (m, name) => (await m.run()).results.find((r) => r.check === name);
 
-test("H-1: database check is ok on a healthy database with RLS enforced", { skip: skipPg }, async () => { const r = await lv(mon({ store: createPgStore({ pool: app }) }), "database"); assert.equal(r.level, "ok"); assert.match(r.message, /row level security enforced/); });
+test("H-1: database check is ok on a healthy database with RLS enforced", { skip: skipPg }, async () => { const r = await lv(mon({ store: createPgStore({ pool: app, proofKey: PROOF_KEY }) }), "database"); assert.equal(r.level, "ok"); assert.match(r.message, /row level security enforced/); });
 test("H-2: database check is CRIT when the database is down, and when RLS has been switched off on the table", { skip: skipPg }, async () => {
-  const dead = new pg.Pool({ ...server.conn(server.roles.app), port: 1, connectionTimeoutMillis: 600 }); try { assert.equal((await lv(mon({ store: createPgStore({ pool: dead }) }), "database")).level, "crit"); } finally { await dead.end(); }
+  const dead = new pg.Pool({ ...server.conn(server.roles.app), port: 1, connectionTimeoutMillis: 600 }); try { assert.equal((await lv(mon({ store: createPgStore({ pool: dead, proofKey: PROOF_KEY }) }), "database")).level, "crit"); } finally { await dead.end(); }
   const own = new pg.Pool(server.conn(server.roles.owner)); try {
-    await own.query("ALTER TABLE vd_kv DISABLE ROW LEVEL SECURITY"); const r = await lv(mon({ store: createPgStore({ pool: app }) }), "database"); assert.equal(r.level, "crit"); assert.match(r.message, /NOT enforced/);
-    await own.query("ALTER TABLE vd_kv ENABLE ROW LEVEL SECURITY"); await own.query("ALTER TABLE vd_kv NO FORCE ROW LEVEL SECURITY"); assert.equal((await lv(mon({ store: createPgStore({ pool: app }) }), "database")).level, "crit", "not forced");
-    await own.query("ALTER TABLE vd_kv FORCE ROW LEVEL SECURITY"); assert.equal((await lv(mon({ store: createPgStore({ pool: app }) }), "database")).level, "ok");
+    await own.query("ALTER TABLE vd_kv DISABLE ROW LEVEL SECURITY"); const r = await lv(mon({ store: createPgStore({ pool: app, proofKey: PROOF_KEY }) }), "database"); assert.equal(r.level, "crit"); assert.match(r.message, /NOT enforced/);
+    await own.query("ALTER TABLE vd_kv ENABLE ROW LEVEL SECURITY"); await own.query("ALTER TABLE vd_kv NO FORCE ROW LEVEL SECURITY"); assert.equal((await lv(mon({ store: createPgStore({ pool: app, proofKey: PROOF_KEY }) }), "database")).level, "crit", "not forced");
+    await own.query("ALTER TABLE vd_kv FORCE ROW LEVEL SECURITY"); assert.equal((await lv(mon({ store: createPgStore({ pool: app, proofKey: PROOF_KEY }) }), "database")).level, "ok");
   } finally { await own.end(); }
   assert.equal((await lv(mon({}), "database")).level, "crit", "no store configured is not 'ok'");
 });
@@ -55,13 +55,25 @@ test("H-2b: database check is CRIT when the connected role bypasses RLS (superus
   const adm = new pg.Pool(server.adminConn("velohood")), own = new pg.Pool(server.conn(server.roles.owner)); const pw = server.passwords.vd_app; const made = [];
   try {
     for (const [name, attrs] of [["h_super", "SUPERUSER"], ["h_bypass", "BYPASSRLS"]]) { await adm.query(`CREATE ROLE ${name} LOGIN PASSWORD '${pw}' ${attrs}`); made.push(name); await adm.query(`GRANT CONNECT ON DATABASE velohood TO ${name}`); await adm.query(`GRANT USAGE ON SCHEMA public TO ${name}`); }
-    for (const name of made) { const p = new pg.Pool({ ...server.conn(server.roles.app), user: name }); try { const r = await createPgStore({ pool: p }).ping(); assert.equal(r.roleBypassesRls, true, name); const m = await lv(mon({ store: createPgStore({ pool: p }) }), "database"); assert.equal(m.level, "crit", name); assert.match(m.message, /bypasses row level security/); } finally { await p.end(); } }
-    const good = await createPgStore({ pool: app }).ping(); assert.equal(good.roleBypassesRls, false); assert.equal(good.policyInPlace, true);
+    for (const name of made) { const p = new pg.Pool({ ...server.conn(server.roles.app), user: name }); try { const r = await createPgStore({ pool: p, proofKey: PROOF_KEY }).ping(); assert.equal(r.roleBypassesRls, true, name); const m = await lv(mon({ store: createPgStore({ pool: p, proofKey: PROOF_KEY }) }), "database"); assert.equal(m.level, "crit", name); assert.match(m.message, /bypasses row level security/); } finally { await p.end(); } }
+    const good = await createPgStore({ pool: app, proofKey: PROOF_KEY }).ping(); assert.equal(good.roleBypassesRls, false); assert.equal(good.policyInPlace, true);
     await own.query("DROP POLICY vd_app_rows ON vd_kv"); await own.query("CREATE POLICY vd_app_rows ON vd_kv FOR ALL TO vd_app USING (true) WITH CHECK (true)");
-    const bad = await lv(mon({ store: createPgStore({ pool: app }) }), "database"); assert.equal(bad.level, "crit"); assert.match(bad.message, /policy is missing or has an unexpected definition/);
-    await own.query("DROP POLICY vd_app_rows ON vd_kv"); await own.query("CREATE POLICY vd_app_rows ON vd_kv AS PERMISSIVE FOR ALL TO vd_app USING (tenant_id IS NOT DISTINCT FROM nullif(current_setting('vd.tenant', true), '')) WITH CHECK (tenant_id IS NOT DISTINCT FROM nullif(current_setting('vd.tenant', true), ''))");
-    assert.equal((await lv(mon({ store: createPgStore({ pool: app }) }), "database")).level, "ok", "restored policy is healthy again");
+    const bad = await lv(mon({ store: createPgStore({ pool: app, proofKey: PROOF_KEY }) }), "database"); assert.equal(bad.level, "crit"); assert.match(bad.message, /policy is missing or has an unexpected definition/);
+    await own.query("DROP POLICY vd_app_rows ON vd_kv"); await own.query("CREATE POLICY vd_app_rows ON vd_kv AS PERMISSIVE FOR ALL TO vd_app USING (coalesce(tenant_id, '') = (SELECT public.vd_proven_tenant())) WITH CHECK (coalesce(tenant_id, '') = (SELECT public.vd_proven_tenant()))");
+    assert.equal((await lv(mon({ store: createPgStore({ pool: app, proofKey: PROOF_KEY }) }), "database")).level, "ok", "restored policy is healthy again");
   } finally { for (const n of made) await adm.query(`DROP ROLE IF EXISTS ${n}`).catch(() => {}); await adm.end(); await own.end(); }
+});
+test("H-2c: an extra permissive policy, a wrong VD_RLS_KEY or a missing key is CRIT (behaviour is probed, not only definitions)", { skip: skipPg }, async () => {
+  const own = new pg.Pool(server.conn(server.roles.owner)); const db = async (k = PROOF_KEY) => lv(mon({ store: createPgStore({ pool: app, proofKey: k }) }), "database");
+  await createPgStore({ pool: app, proofKey: PROOF_KEY }).putIfNew("global/h2c", { x: 1 });
+  try {
+    await own.query("CREATE POLICY extra_open ON vd_kv FOR SELECT TO vd_app USING (true)");
+    let r = await db(); assert.equal(r.level, "crit"); assert.match(r.message, /without a company proof can read/);
+    await own.query("DROP POLICY extra_open ON vd_kv");
+    r = await db({ kid: "t1", key: Buffer.alloc(32, 7) }); assert.equal(r.level, "crit"); assert.match(r.message, /does not accept/);
+    await own.query("DELETE FROM vd_rls_key"); r = await db(); assert.equal(r.level, "crit"); assert.match(r.message, /does not accept/);
+    await migrate(own, { roles: server.roles, proofKey: PROOF_KEY }); assert.equal((await db()).level, "ok");
+  } finally { await own.query("DROP POLICY IF EXISTS extra_open ON vd_kv").catch(() => {}); await own.end(); }
 });
 test("H-3: disk thresholds (warn <20% free, crit <10%), unreadable volume is crit", async () => {
   const fake = (pct) => async () => ({ bavail: pct, blocks: 100 });

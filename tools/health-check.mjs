@@ -3,12 +3,13 @@
 import fs from "node:fs";
 import { createPgPool } from "../lib/store/pg-config.mjs";
 import { createPgStore } from "../lib/store/pg-store.mjs";
+import { proofKeyFromEnv } from "../lib/store/rls-proof.mjs";
 import { keyringFromEnv } from "../lib/store/encrypted-store.mjs";
 import { createHealthMonitor, notify, webhookSink, ntfySink } from "../lib/platform/health-monitor.mjs";
 const pool = createPgPool(process.env); let code = 0;
 try {
   let ring = null; if (process.env.VD_STORE_KEYS) { try { ring = keyringFromEnv(process.env); } catch { ring = { keys: {}, current: "" }; } }   // the monitor does not need the master keys; only checked if the operator chose to give them
-  const mon = createHealthMonitor({ store: createPgStore({ pool }), diskPaths: (process.env.VD_HEALTH_DISK_PATHS || "").split(",").filter(Boolean), tlsCertFile: process.env.VD_TLS_CERT || null, backupDir: process.env.VD_BACKUP_DIR || null, keyring: ring });
+  const mon = createHealthMonitor({ store: createPgStore({ pool, proofKey: proofKeyFromEnv(process.env) }), diskPaths: (process.env.VD_HEALTH_DISK_PATHS || "").split(",").filter(Boolean), tlsCertFile: process.env.VD_TLS_CERT || null, backupDir: process.env.VD_BACKUP_DIR || null, keyring: ring });
   const report = await mon.run(); console.log(JSON.stringify(report));
   const statePath = process.env.VD_HEALTH_STATE || "./.health-state.json"; let state = {}; try { state = JSON.parse(fs.readFileSync(statePath, "utf8")); } catch { /* first run */ }
   if (process.env.VD_ALERT_NTFY || process.env.VD_ALERT_WEBHOOK) { const n = await notify({ report, state, sink: process.env.VD_ALERT_NTFY ? ntfySink(process.env.VD_ALERT_NTFY) : webhookSink(process.env.VD_ALERT_WEBHOOK), host: process.env.HOSTNAME || "velohood" }); fs.writeFileSync(statePath, JSON.stringify(n.state), { mode: 0o600 }); if (n.failed.length) { console.error("alert delivery failed: " + JSON.stringify(n.failed)); code = 1; } }
