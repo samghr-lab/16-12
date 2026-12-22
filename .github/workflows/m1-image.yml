@@ -1,0 +1,42 @@
+# Docker image BUILD CHECK ONLY. The single approved exception to "windows-2025" (owner decision 2026-12-21): a Linux image can only be built on a Linux runner.
+# Hard limits: no registry login, no push, no secrets, read-only token, no deployment. The image is built, inspected and run once with a bare environment, then discarded.
+name: m1-image
+on:
+  workflow_dispatch:
+  push:
+    branches: [m1/**]
+    paths: ["Dockerfile", ".dockerignore", "package.json", "package-lock.json", "tools/start.mjs", "tools/healthcheck.mjs", ".github/workflows/m1-image.yml"]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Print the digests of the base images (information only, used to pin them in Dockerfile and compose)
+        run: |
+          for img in node:22-bookworm-slim cloudflare/cloudflared:2024.12.2; do
+            echo "DIGEST $img $(docker buildx imagetools inspect "$img" --format '{{.Manifest.Digest}}')"
+          done
+      - name: Build image (no push)
+        run: docker build --pull --tag velohood-server:ci .
+      - name: Image runs as a non-root user and ships no tests, docs, agents or secrets
+        run: |
+          set -eu
+          test "$(docker run --rm --entrypoint id velohood-server:ci -u)" != "0"
+          docker run --rm --entrypoint sh velohood-server:ci -c 'cd /app && for d in tests docs agent .git .github; do test ! -e "$d" || { echo "unexpected $d"; exit 1; }; done; ls -A /app | sort | tr "\n" " "'
+          docker run --rm --entrypoint sh velohood-server:ci -c 'find /app -name "*.pem" -o -name "*.key" -o -name ".env*" | grep . && exit 1 || exit 0'
+      - name: Starts hardened (read-only root, no capabilities) and stops at the bootstrap check, which proves every module loaded
+        run: |
+          set -u
+          set +e
+          out=$(docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true --network none -e VD_STORE_KEYS="k1:$(head -c 32 /dev/zero | base64)" -e VD_STORE_KEY_CURRENT=k1 -e VD_DATA_DIR=/tmp/d --tmpfs /tmp velohood-server:ci 2>&1)
+          code=$?
+          echo "$out"
+          test "$code" = "2"
+          echo "$out" | grep -q "not bootstrapped"
+      - name: Healthcheck is wired
+        run: docker image inspect velohood-server:ci --format '{{json .Config.Healthcheck.Test}}' | grep -q healthcheck.mjs

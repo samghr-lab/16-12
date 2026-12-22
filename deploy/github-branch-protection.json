@@ -1,0 +1,11 @@
+{
+  "_comment": "Payload for: gh api -X PUT repos/samghr-lab/16-12/branches/main/protection --input deploy/github-branch-protection.json   (and the same for import/velodesk-p1-p5). enforce_admins is false on purpose while there is only ONE reviewer (otherwise the owner could never merge his own PR); set it to true once a second reviewer exists. NOT applied by Claude: changing repository settings is an owner action.",
+  "required_status_checks": { "strict": true, "contexts": ["postgres"] },
+  "enforce_admins": false,
+  "required_pull_request_reviews": { "required_approving_review_count": 1, "require_code_owner_reviews": true, "dismiss_stale_reviews": true },
+  "restrictions": null,
+  "required_linear_history": false,
+  "allow_force_pushes": false,
+  "allow_deletions": false,
+  "required_conversation_resolution": true
+}

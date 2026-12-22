@@ -1,0 +1,44 @@
+# M1 foundation checks on a REAL PostgreSQL server (store contract, row level security, migrations, app on Postgres) + dependency audit. windows-2025 only. No secrets, no deployment.
+# The PostgreSQL server binaries come from the runner image (C:\Program Files\PostgreSQL\<version>\bin). If the image no longer has them the job FAILS (VELODESK_REQUIRE_PG=1), it does not skip.
+name: m1-ci
+on:
+  workflow_dispatch:
+  push:
+    branches: [m1/**]
+    paths: ["lib/store/**", "lib/platform/**", "tests/m1-*.test.mjs", "tests/helpers/pg-fixture.mjs", "tools/db-migrate.mjs", "tools/healthcheck.mjs", "tools/start.mjs", "package.json", "package-lock.json", ".github/workflows/m1-ci.yml"]
+permissions:
+  contents: read
+jobs:
+  postgres:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install (lockfile, no lifecycle scripts)
+        shell: powershell
+        run: npm ci --ignore-scripts
+      - name: PostgreSQL on this runner
+        shell: powershell
+        run: |
+          Get-ChildItem "$env:ProgramFiles\PostgreSQL" -ErrorAction SilentlyContinue | Select-Object Name | Out-String
+          Get-ChildItem "$env:ProgramFiles\PostgreSQL\*\bin\initdb.exe" -ErrorAction SilentlyContinue | Select-Object FullName | Out-String
+      - name: M1 tests (contract, RLS, migrations, app on Postgres, deploy templates)
+        timeout-minutes: 15
+        shell: powershell
+        env:
+          VELODESK_REQUIRE_PG: "1"
+        run: node --test --test-timeout=240000 tests/m1-store-contract.test.mjs tests/m1-rls.test.mjs tests/m1-app-on-postgres.test.mjs tests/m1-deploy-templates.test.mjs tests/m1-health.test.mjs tests/m1-rotation-backup.test.mjs
+      - name: Dependency audit (production dependencies, high and critical fail the job)
+        shell: powershell
+        run: npm audit --omit=dev --audit-level=high
+      - name: Server log of the throw-away PostgreSQL (only on failure)
+        if: failure()
+        shell: powershell
+        run: Get-ChildItem "$env:TEMP\vd-pg-*\server.log" -ErrorAction SilentlyContinue | ForEach-Object { Get-Content $_.FullName -Tail 80 }

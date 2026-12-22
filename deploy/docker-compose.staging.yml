@@ -1,0 +1,28 @@
+# STAGING only. The database is EXTERNAL (managed Postgres in the EU): this file starts no database. No port is published on the host: the only way in is the Cloudflare tunnel.
+# cloudflared shares the network namespace of the app, so the app can stay bound to 127.0.0.1 (the server refuses a public bind without TLS) and is still reachable by the tunnel.
+name: velohood-staging
+services:
+  app:
+    image: velohood-server:staging          # built by the staging workflow; replace by registry/name@sha256:<digest> once a registry exists (not built anywhere but CI today)
+    env_file: /etc/velohood/staging.env
+    read_only: true
+    tmpfs: ["/tmp:size=16m,mode=1777"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 256
+    mem_limit: 512m
+    restart: unless-stopped
+    volumes:
+      - /etc/velohood/secrets:/run/secrets:ro
+    logging: { driver: json-file, options: { max-size: "10m", max-file: "5" } }
+  tunnel:
+    image: cloudflare/cloudflared:2024.12.2@sha256:cb38f3f30910a7d51545118a179b8516eb7066eac61855d62ce6ed733c54ce70   # pinned by digest (2026-12-21)
+    network_mode: "service:app"
+    command: ["tunnel", "--no-autoupdate", "--config", "/etc/cloudflared/config.yml", "run"]
+    read_only: true
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    restart: unless-stopped
+    volumes:
+      - /etc/velohood/cloudflared:/etc/cloudflared:ro
+    depends_on: [app]
