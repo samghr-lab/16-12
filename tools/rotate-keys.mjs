@@ -5,10 +5,11 @@ import { createPgStore } from "../lib/store/pg-store.mjs";
 import { keyringFromEnv } from "../lib/store/encrypted-store.mjs";
 import { rotateKeys } from "../lib/store/rotate.mjs";
 import pg from "pg";
+import { proofKeyFromEnv } from "../lib/store/rls-proof.mjs";
 import { pgConfigFromEnv } from "../lib/store/pg-config.mjs";
 const url = process.env.VD_PG_BACKUP_URL; if (!url) { console.error("refused: VD_PG_BACKUP_URL is required (backup role, to list companies)"); process.exit(2); }
 let ring; try { ring = keyringFromEnv(process.env); } catch (e) { console.error("refused: " + e.message); process.exit(2); }
-const appPool = createPgPool(process.env), base = createPgStore({ pool: appPool });
+const appPool = createPgPool(process.env), base = createPgStore({ pool: appPool, proofKey: proofKeyFromEnv(process.env) });
 const cfg = pgConfigFromEnv({ ...process.env, VD_PG_URL: url }, { allowAdminNames: true }); const bpool = new pg.Pool(cfg);
 try {
   const tenants = await createPgStore({ pool: bpool, scope: "all" }).tenants();

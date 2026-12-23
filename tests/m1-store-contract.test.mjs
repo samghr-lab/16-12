@@ -12,7 +12,7 @@ import { createEncryptedStore } from "../lib/store/encrypted-store.mjs";
 import { scopedStore } from "../lib/store/tenant-store.mjs";
 import { createPgStore } from "../lib/store/pg-store.mjs";
 import { migrate, provision } from "../lib/store/pg-migrate.mjs";
-import { pgAvailable, pgRequired, startPg, provisioned, pg } from "./helpers/pg-fixture.mjs";
+import { pgAvailable, pgRequired, startPg, provisioned, pg, PROOF_KEY, PROOF_ENV } from "./helpers/pg-fixture.mjs";
 
 const HAVE_PG = pgAvailable();
 if (!HAVE_PG && pgRequired()) test("PG-REQUIRED: server binaries present", () => assert.fail("VELODESK_REQUIRE_PG=1 but no PostgreSQL server binaries found"));
@@ -24,10 +24,10 @@ const ring = () => ({ keys: { k1: crypto.randomBytes(32) }, current: "k1" });
 const impls = [
   { name: "memory", pg: false, make: () => ({ s: createMemoryStore(), p: "" }) },
   { name: "file", pg: false, make: () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), "vd-c-")); return { s: createFileStore(d), p: "", done: (s) => { s.close(); fs.rmSync(d, { recursive: true, force: true }); } }; } },
-  { name: "postgres (global view)", pg: true, make: () => ({ s: createPgStore({ pool }), p: "g" + crypto.randomBytes(4).toString("hex") + "/" }) },
-  { name: "postgres (one company)", pg: true, make: () => ({ s: createPgStore({ pool }).forTenant("acme-corp"), p: "t/acme-corp/c" + crypto.randomBytes(4).toString("hex") + "/" }) },
-  { name: "encrypted over postgres", pg: true, make: () => ({ s: createEncryptedStore({ store: createPgStore({ pool }), ...ring() }), p: "e" + crypto.randomBytes(4).toString("hex") + "/" }) },
-  { name: "scopedStore over encrypted postgres", pg: true, make: () => ({ s: scopedStore(createEncryptedStore({ store: createPgStore({ pool }), ...ring() }), "globex-inc"), p: "s" + crypto.randomBytes(4).toString("hex") + "/" }) },
+  { name: "postgres (global view)", pg: true, make: () => ({ s: createPgStore({ pool, proofKey: PROOF_KEY }), p: "g" + crypto.randomBytes(4).toString("hex") + "/" }) },
+  { name: "postgres (one company)", pg: true, make: () => ({ s: createPgStore({ pool, proofKey: PROOF_KEY }).forTenant("acme-corp"), p: "t/acme-corp/c" + crypto.randomBytes(4).toString("hex") + "/" }) },
+  { name: "encrypted over postgres", pg: true, make: () => ({ s: createEncryptedStore({ store: createPgStore({ pool, proofKey: PROOF_KEY }), ...ring() }), p: "e" + crypto.randomBytes(4).toString("hex") + "/" }) },
+  { name: "scopedStore over encrypted postgres", pg: true, make: () => ({ s: scopedStore(createEncryptedStore({ store: createPgStore({ pool, proofKey: PROOF_KEY }), ...ring() }), "globex-inc"), p: "s" + crypto.randomBytes(4).toString("hex") + "/" }) },
 ];
 
 for (const impl of impls) {
@@ -95,23 +95,23 @@ for (const impl of impls) {
 /* Postgres-only behaviour of the adapter */
 const P = (n, fn) => test("C-postgres: " + n, { skip: HAVE_PG ? false : "no PostgreSQL server binaries" }, fn);
 P("bad keys are refused before reaching the database", async () => {
-  const s = createPgStore({ pool });
+  const s = createPgStore({ pool, proofKey: PROOF_KEY });
   for (const k of ["", "../x", "a/../b", "a//b", " a", "a b", "x".repeat(300), null, 5, "\u0000"]) await assert.rejects(() => s.get(k), /bad_key/, JSON.stringify(k));
   await assert.rejects(() => s.putIfNew("../x", {}), /bad_key/); await assert.rejects(() => s.list("a/../"), /bad_key/);
 });
 P("a value that cannot be stored as JSON is refused", async () => {
-  const s = createPgStore({ pool }); await assert.rejects(() => s.putIfNew("g/undef", undefined), /bad_value/);
+  const s = createPgStore({ pool, proofKey: PROOF_KEY }); await assert.rejects(() => s.putIfNew("g/undef", undefined), /bad_value/);
   const cyc = {}; cyc.self = cyc; await assert.rejects(() => s.putIfNew("g/cyc", cyc), /bad_value/); assert.equal(await s.get("g/undef"), null);
 });
 P("the global view refuses tenant keys, a company view refuses another company's keys (clear error before the database)", async () => {
-  const base = createPgStore({ pool }), a = base.forTenant("acme-corp");
+  const base = createPgStore({ pool, proofKey: PROOF_KEY }), a = base.forTenant("acme-corp");
   await assert.rejects(() => base.get("t/acme-corp/x"), /tenant_mismatch/); await assert.rejects(() => base.putIfNew("t/acme-corp/x", {}), /tenant_mismatch/); await assert.rejects(() => base.list("t/"), /tenant_mismatch/);
   await assert.rejects(() => a.get("t/globex-inc/x"), /tenant_mismatch/); await assert.rejects(() => a.list("t/globex-inc/"), /tenant_mismatch/); await assert.rejects(() => a.putIfNew("g/global-from-tenant", {}), /.*/);
   assert.throws(() => base.forTenant("../x"), /bad_tenant/); assert.throws(() => base.forTenant("ab"), /bad_tenant/);
 });
-P("ping reports RLS enabled and forced, the tenant policy in place, and a runtime role that does not bypass RLS", async () => { const r = await createPgStore({ pool }).ping(); assert.deepEqual(r, { ok: true, rls: true, forced: true, roleBypassesRls: false, policyInPlace: true }); });
+P("ping reports RLS enabled and forced, the tenant policy in place, and a runtime role that does not bypass RLS", async () => { const r = await createPgStore({ pool, proofKey: PROOF_KEY }).ping(); assert.deepEqual(r, { ok: true, rls: true, forced: true, roleBypassesRls: false, policyInPlace: true, unprovenSeesNothing: true, proofAccepted: true, cannotCreateObjects: true }); });
 P("an unreachable database makes every operation THROW (never null / false)", async () => {
-  const dead = new pg.Pool({ ...server.conn(server.roles.app), port: 1, connectionTimeoutMillis: 800 }); const s = createPgStore({ pool: dead });
+  const dead = new pg.Pool({ ...server.conn(server.roles.app), port: 1, connectionTimeoutMillis: 800 }); const s = createPgStore({ pool: dead, proofKey: PROOF_KEY });
   await assert.rejects(() => s.get("g/x")); await assert.rejects(() => s.putIfNew("g/x", {})); await assert.rejects(() => s.list("g/")); await dead.end();
 });
 P("a backend killed between two statements makes the operation REJECT, it does not crash the process (client error listener)", async () => {
@@ -121,14 +121,14 @@ P("a backend killed between two statements makes the operation REJECT, it does n
     const admin = new pg.Pool(adminCfg), pool = new pg.Pool({ ...cfg, max: 2, application_name: "victim-" + process.pid }); pool.on("error", () => {});
     const realConnect = pool.connect.bind(pool);
     pool.connect = async () => { const c = await realConnect(); const q = c.query.bind(c); let n = 0; c.query = async (...a) => { const r = await q(...a); if (++n === 1) { await admin.query("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE application_name = $1", ["victim-" + process.pid]); await new Promise((r2) => setTimeout(r2, 150)); } return r; }; return c; };
-    const r = await createPgStore({ pool }).forTenant("acme-corp").get("t/acme-corp/x").then(() => "resolved", () => "rejected");
+    const r = await createPgStore({ pool, proofKey: { kid: "t1", key: Buffer.from(process.env.PROOF, "base64") } }).forTenant("acme-corp").get("t/acme-corp/x").then(() => "resolved", () => "rejected");
     await new Promise((r2) => setTimeout(r2, 400)); console.log("RESULT " + r); await admin.end(); process.exit(0);`;
   const f = (await import("node:path")).join(server.dir, "crash.mjs"); fs2.writeFileSync(f, code);
-  const r = spawnSync(process.execPath, [f], { encoding: "utf8", timeout: 60000, env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, CFG: JSON.stringify(server.conn(server.roles.app)), ADMIN: JSON.stringify(server.adminConn("velohood")) } });
+  const r = spawnSync(process.execPath, [f], { encoding: "utf8", timeout: 60000, env: { PATH: process.env.PATH, SystemRoot: process.env.SystemRoot, CFG: JSON.stringify(server.conn(server.roles.app)), PROOF: PROOF_KEY.key.toString("base64"), ADMIN: JSON.stringify(server.adminConn("velohood")) } });
   assert.equal(r.status, 0, r.stderr.slice(0, 400)); assert.match(r.stdout, /RESULT rejected/);
 });
 P("tenant context never leaks between operations on a pooled connection (pool of ONE connection)", async () => {
-  const one = new pg.Pool({ ...server.conn(server.roles.app), max: 1 }), base = createPgStore({ pool: one }), a = base.forTenant("acme-corp");
+  const one = new pg.Pool({ ...server.conn(server.roles.app), max: 1 }), base = createPgStore({ pool: one, proofKey: PROOF_KEY }), a = base.forTenant("acme-corp");
   try {
     await a.putIfNew("t/acme-corp/leak", { x: 1 });
     assert.equal((await base.list("")).some((e) => e.key.startsWith("t/")), false, "global view right after a company operation on the same connection");

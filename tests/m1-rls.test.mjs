@@ -3,7 +3,9 @@
 import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
 import { migrate, provision, MIGRATIONS } from "../lib/store/pg-migrate.mjs";
-import { pgAvailable, pgRequired, startPg, provisioned, pg } from "./helpers/pg-fixture.mjs";
+import { makeProof } from "../lib/store/rls-proof.mjs";
+import { createPgStore } from "../lib/store/pg-store.mjs";
+import { pgAvailable, pgRequired, startPg, provisioned, pg, PROOF_KEY, PROOF_ENV } from "./helpers/pg-fixture.mjs";
 
 const HAVE_PG = pgAvailable();
 if (!HAVE_PG && pgRequired()) test("PG-REQUIRED: server binaries present", () => assert.fail("VELODESK_REQUIRE_PG=1 but no PostgreSQL server binaries found"));
@@ -18,8 +20,13 @@ before(async () => {
   }
 });
 after(async () => { for (const p of [app, backup, owner]) if (p) await p.end(); if (server) await server.stop(); });
+/* what the server does (lib/store/pg-store.mjs), written out so these tests stay independent of it */
+async function declare(c, tenant, key = PROOF_KEY) {
+  const { pid, xact } = (await c.query("SELECT pg_backend_pid()::text AS pid, extract(epoch FROM transaction_timestamp())::text AS xact")).rows[0];
+  const proof = makeProof(key, tenant, pid, xact); await c.query("SELECT set_config('vd.tenant', $1, true), set_config('vd.proof', $2, true)", [tenant, proof]); return proof;
+}
 async function as(tenant, fn, pool = () => app) {
-  const c = await pool().connect(); try { await c.query("BEGIN"); if (tenant !== undefined) await c.query("SELECT set_config('vd.tenant', $1, true)", [tenant || ""]); const r = await fn(c); await c.query("COMMIT"); return r; }
+  const c = await pool().connect(); try { await c.query("BEGIN"); if (tenant !== undefined) await declare(c, tenant || ""); const r = await fn(c); await c.query("COMMIT"); return r; }
   catch (e) { try { await c.query("ROLLBACK"); } catch { /* gone */ } throw e; } finally { c.release(); }
 }
 const keys = async (tenant, sql = "SELECT key FROM vd_kv ORDER BY key") => (await as(tenant, (c) => c.query(sql))).rows.map((r) => r.key);
@@ -28,8 +35,8 @@ test("RLS-1: a company context sees only its own rows (SELECT * with no WHERE at
   assert.deepEqual(await keys("acme-corp"), ["t/acme-corp/a1", "t/acme-corp/a2"]);
   assert.deepEqual(await keys("globex-inc"), ["t/globex-inc/g1"]);
 });
-test("RLS-2: no declared company sees only the global rows, never any company row", { skip }, async () => {
-  assert.deepEqual(await keys(undefined), ["global/reg1"]); assert.deepEqual(await keys(null), ["global/reg1"]);
+test("RLS-2: without a proof nothing is visible; the proven global context sees only the global rows", { skip }, async () => {
+  assert.deepEqual(await keys(undefined), []); assert.deepEqual(await keys(null), ["global/reg1"]);
 });
 test("RLS-3: an unknown company or a weird tenant string sees nothing, and a quote in the tenant string is just text", { skip }, async () => {
   assert.deepEqual(await keys("nobody-inc"), []); assert.deepEqual(await keys("acme-corp' OR '1'='1"), []); assert.deepEqual(await keys("%"), []); assert.deepEqual(await keys("t"), []);
@@ -60,10 +67,10 @@ test("RLS-7: no company context cannot write a company row, a company context ca
 });
 test("RLS-8: the declared company is TRANSACTION-local: the next transaction on the same connection starts with none", { skip }, async () => {
   const c = await app.connect(); try {
-    await c.query("BEGIN"); await c.query("SELECT set_config('vd.tenant','acme-corp',true)"); assert.equal((await c.query("SELECT count(*)::int n FROM vd_kv")).rows[0].n, 2); await c.query("COMMIT");
-    assert.deepEqual((await c.query("SELECT key FROM vd_kv")).rows.map((r) => r.key), ["global/reg1"], "autocommit statement after COMMIT");
-    await c.query("BEGIN"); await c.query("SELECT set_config('vd.tenant','acme-corp',true)"); await c.query("ROLLBACK");
-    assert.deepEqual((await c.query("SELECT key FROM vd_kv")).rows.map((r) => r.key), ["global/reg1"], "after ROLLBACK");
+    for (const end of ["COMMIT", "ROLLBACK"]) {
+      await c.query("BEGIN"); await declare(c, "acme-corp"); assert.equal((await c.query("SELECT count(*)::int n FROM vd_kv")).rows[0].n, 2); await c.query(end);
+      assert.deepEqual((await c.query("SELECT key FROM vd_kv")).rows, [], "autocommit statement after " + end);
+    }
   } finally { c.release(); }
 });
 test("RLS-9: the runtime role cannot switch off or bypass the policy", { skip }, async () => {
@@ -94,8 +101,23 @@ test("RLS-11: the backup role reads every company and can change NOTHING; the re
   assert.deepEqual(await keys("acme-corp"), ["t/acme-corp/a1", "t/acme-corp/a2", "t/acme-corp/restored"]);
   await as("acme-corp", (c) => c.query("DELETE FROM vd_kv WHERE key = 't/acme-corp/restored'"));
 });
-test("RLS-14: DOCUMENTED LIMIT (independent review of PR #17): SQL injected into a vd_app session CAN declare another company, so RLS is not a defence against SQL injection. If this test starts failing the design has been strengthened: update docs/design/M1-security-review.md", { skip }, async () => {
-  const rows = (await as("acme-corp", (c) => c.query("SELECT set_config('vd.tenant','globex-inc',true)").then(() => c.query("SELECT key FROM vd_kv")))).rows.map((r) => r.key); assert.deepEqual(rows, ["t/globex-inc/g1"]);
+test("RLS-14 (W1): SQL injected into a vd_app session can NOT declare another company (changed setting, forged, replayed, mid-statement)", { skip }, async () => {
+  const inAcme = (sql) => as("acme-corp", async (c) => { await c.query("SELECT set_config('vd.tenant','globex-inc',true)"); return (await c.query(sql)).rows; });
+  assert.deepEqual(await inAcme("SELECT key FROM vd_kv"), [], "switching the setting after the proof: nothing");
+  assert.deepEqual(await as("acme-corp", async (c) => { await c.query("SELECT set_config('vd.tenant','',true)"); return (await c.query("SELECT key FROM vd_kv")).rows; }), [], "not even the global rows");
+  for (const sql of ["SELECT key FROM vd_kv WHERE set_config('vd.tenant','globex-inc',true) IS NOT NULL", "WITH s AS MATERIALIZED (SELECT set_config('vd.tenant','globex-inc',true) AS x) SELECT v.key FROM s, vd_kv v", "SELECT v.key FROM (SELECT set_config('vd.tenant','globex-inc',true) AS x OFFSET 0) s, vd_kv v WHERE s.x IS NOT NULL", "SELECT key FROM vd_kv UNION ALL SELECT set_config('vd.tenant','globex-inc',true) UNION ALL SELECT key FROM vd_kv"]) {
+    const rows = (await as("acme-corp", (c) => c.query(sql))).rows.map((r) => r.key);
+    assert.deepEqual(rows.filter((k) => k.startsWith("t/globex-inc/") || k.startsWith("global/")), [], sql);
+  }
+  await assert.rejects(() => as("acme-corp", async (c) => { await c.query("SELECT set_config('vd.tenant','globex-inc',true)"); await c.query("INSERT INTO vd_kv (key, value, etag) VALUES ('t/globex-inc/evil2', '{}', 'x')"); }), (e) => e.code === "42501");
+  const c = await app.connect(); try {
+    await c.query("BEGIN"); const old = await declare(c, "globex-inc"); await c.query("COMMIT");
+    await c.query("BEGIN"); await c.query("SELECT set_config('vd.tenant','globex-inc',true), set_config('vd.proof',$1,true)", [old]); assert.deepEqual((await c.query("SELECT key FROM vd_kv")).rows, [], "replayed on the same connection, later transaction"); await c.query("ROLLBACK");
+    await c.query("BEGIN"); await declare(c, "globex-inc", { kid: "t1", key: Buffer.alloc(32, 1) }); assert.deepEqual((await c.query("SELECT key FROM vd_kv")).rows, [], "forged with another key"); await c.query("ROLLBACK");
+  } finally { c.release(); }
+  for (const sql of ["SELECT * FROM vd_rls_key", "INSERT INTO vd_rls_key VALUES ('x', decode(repeat('00',64),'hex'), decode(repeat('00',64),'hex'))", "UPDATE vd_rls_key SET kid = 'z'", "DELETE FROM vd_rls_key", "CREATE OR REPLACE FUNCTION public.vd_proven_tenant() RETURNS text LANGUAGE sql AS $$SELECT 'globex-inc'$$", "DROP FUNCTION public.vd_proven_tenant() CASCADE"])
+    await assert.rejects(() => app.query(sql), (e) => /permission denied|must be owner/i.test(e.message), sql);
+  await assert.rejects(() => backup.query("SELECT * FROM vd_rls_key"), (e) => e.code === "42501");
 });
 test("RLS-15: the runtime, backup and restore roles can not connect to the cluster's other databases (postgres, template1)", { skip }, async () => {
   for (const role of [server.roles.app, server.roles.backup, server.roles.restore]) for (const db of ["postgres", "template1"]) { const c = new pg.Client(server.conn(role, db)); await assert.rejects(() => c.connect(), /permission denied|not permitted|CONNECT/i, role + " -> " + db); await c.end().catch(() => {}); }
@@ -124,7 +146,7 @@ test("MIG-1: running migrate twice applies once; a concurrent pair of runners ap
 test("MIG-2: an edited migration that was already applied is refused (checksum_mismatch); a database newer than the code is refused (db_is_newer)", { skip }, async () => {
   await mig("mig_two", async (o, roles) => {
     await migrate(o, { roles });
-    await assert.rejects(() => migrate(o, { roles, migrations: [{ id: MIGRATIONS[0].id, sql: (r) => MIGRATIONS[0].sql(r) + "\n-- edited" }] }), /checksum_mismatch/);
+    await assert.rejects(() => migrate(o, { roles, migrations: [{ id: MIGRATIONS[0].id, sql: (r) => MIGRATIONS[0].sql(r) + "\n-- edited" }, ...MIGRATIONS.slice(1)] }), /checksum_mismatch/);
     await assert.rejects(() => migrate(o, { roles, migrations: [] }), /db_is_newer/);
   });
 });
@@ -146,4 +168,37 @@ test("MIG-5: provisioning twice (idempotent) keeps data and the roles keep their
   await provision((db) => new pg.Pool(server.adminConn(db)), { database: "velohood", roles: server.roles, passwords: server.passwords });
   assert.deepEqual(await keys("acme-corp"), ["t/acme-corp/a1", "t/acme-corp/a2"]);
   const r = await owner.query("SELECT rolname, rolsuper, rolbypassrls FROM pg_roles WHERE rolname IN ('vd_owner','vd_app','vd_backup')"); assert.ok(r.rows.every((x) => !x.rolsuper && !x.rolbypassrls));
+});
+test("MIG-6 (W1): upgrade from 001 keeps the data; SQL HMAC equals Node's; a second key works during rotation and the old one can be retired; provider API roles get nothing", { skip }, async () => {
+  const adm = new pg.Pool(server.adminConn()); await adm.query("CREATE ROLE anon NOLOGIN").catch(() => {});
+  try {
+    await mig("mig_six", async (o, roles) => {
+      await o.query("ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO anon");
+      await migrate(o, { roles, migrations: MIGRATIONS.slice(0, 1) });
+      const a = new pg.Pool(server.conn(roles.app, "mig_six")); try {
+        const c = await a.connect(); try { await c.query("BEGIN"); await c.query("SELECT set_config('vd.tenant','acme-corp',true)"); await c.query("INSERT INTO vd_kv (key, value, etag) VALUES ('t/acme-corp/old', '{}', 'e')"); await c.query("COMMIT"); } finally { c.release(); }
+        assert.deepEqual((await migrate(o, { roles, proofKey: PROOF_KEY })).applied, ["002_tenant_proof"]);
+        const open = (k) => createPgStore({ pool: a, proofKey: k }).forTenant("acme-corp").list("t/acme-corp/");
+        assert.equal((await open(PROOF_KEY)).length, 1);
+        const next = { kid: "t2", key: Buffer.alloc(100, 9) };   // longer than one SHA-256 block: the hashed-key branch of HMAC
+        assert.equal((await open(next)).length, 0, "not installed yet");
+        await migrate(o, { roles, proofKey: next }); assert.equal((await open(next)).length, 1); assert.equal((await open(PROOF_KEY)).length, 1, "both during rotation");
+        await assert.rejects(() => migrate(o, { roles, proofKey: next, retireProofKid: "t2" }), /cannot_retire_current/);
+        await migrate(o, { roles, proofKey: next, retireProofKid: "t1" }); assert.equal((await open(PROOF_KEY)).length, 0); assert.equal((await open(next)).length, 1);
+        assert.equal((await o.query("SELECT has_table_privilege('anon','public.vd_rls_key','SELECT') OR has_table_privilege('anon','public.vd_kv','SELECT') AS x")).rows[0].x, false);
+      } finally { await a.end(); }
+    });
+  } finally { await adm.end(); }
+});
+test("RLS-16 (W1 review): the runtime role cannot create temporary objects; even if a database grants TEMP again, a planted temp view or type does not capture the store", { skip }, async () => {
+  const planted = "CREATE TEMP VIEW vd_kv AS SELECT 't/acme-corp/planted'::text AS key, '{}'::json AS value, 'e'::text AS etag, 'acme-corp'::text AS tenant_id";
+  await assert.rejects(() => app.query(planted), (e) => e.code === "42501");
+  const adm = new pg.Pool(server.adminConn("velohood")), one = new pg.Pool({ ...server.conn(server.roles.app), max: 1 });
+  try {
+    await adm.query("GRANT TEMPORARY ON DATABASE velohood TO PUBLIC");
+    const store = createPgStore({ pool: one, proofKey: PROOF_KEY }); assert.equal((await store.ping()).cannotCreateObjects, false);
+    await one.query(planted); await one.query("CREATE DOMAIN pg_temp.json AS pg_catalog.text"); await one.query("CREATE DOMAIN pg_temp.text AS pg_catalog.text CHECK (false)");
+    const a = store.forTenant("acme-corp"); assert.equal(await a.putIfNew("t/acme-corp/a-temp", { x: 1 }), true);
+    assert.deepEqual((await a.list("t/acme-corp/")).map((e) => e.key), ["t/acme-corp/a-temp", "t/acme-corp/a1", "t/acme-corp/a2"]); assert.deepEqual((await a.get("t/acme-corp/a-temp")).value, { x: 1 });
+  } finally { await one.end(); await adm.query("REVOKE TEMPORARY ON DATABASE velohood FROM PUBLIC"); await adm.end(); await as("acme-corp", (c) => c.query("DELETE FROM vd_kv WHERE key = 't/acme-corp/a-temp'")); }
 });

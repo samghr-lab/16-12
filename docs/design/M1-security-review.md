@@ -3,7 +3,7 @@ Scope: code in this branch only. Evidence tier: **T0 simulated** (real PostgreSQ
 
 | # | Threat | Control in code | Test | Residual / owner action |
 |---|---|---|---|---|
-| 1 | Cross-company read/write by a **logic bug** in app code (forgotten WHERE, wrong key) | Row level security FORCED; tenant declared per transaction (`set_config(..., is_local)`); `tenant_id` is a GENERATED column from the key | RLS-1..8, RLS-13 | **RLS is NOT a defence against SQL injection or a compromised server process**: SQL injected into a `vd_app` session can declare another company (`SET LOCAL`/`set_config`) — confirmed by the independent review, pinned by test RLS-14. Mitigation today: the store API builds no SQL from caller text (bound parameters, validated keys). Stronger options (owner decision): a proof the policy verifies (HMAC of the company with a secret the runtime role cannot read), or one DB role per company. |
+| 1 | Cross-company read/write by a logic bug **or SQL injected into a `vd_app` session** | Row level security FORCED; the declared company must be PROVEN with an HMAC (`VD_RLS_KEY`, migration 002), bound to backend pid + transaction start; the policy compares rows with the proven value only; `tenant_id` is GENERATED from the key; no TEMP/CREATE privilege, schema-qualified names | RLS-1..8, RLS-13, RLS-14, RLS-16, MIG-6 | NOT covered: a compromised server process (holds the key), a database admin/owner, injection acting inside its own company, and denial of service through session settings on a pooled connection. Transaction-mode poolers and managed providers are untested. |
 | 2 | Runtime role escalates (disable RLS, change grants, switch role) | Roles: no superuser, no BYPASSRLS, not table owner; DML only | RLS-9, RLS-12, MIG-5 | On a managed provider verify the provider's built-in roles (e.g. a service/admin role that bypasses RLS) are not used by the server and that its auto-generated REST/Data API is **disabled or has no grants on `vd_kv`** (owner action; provider behaviour not verified here). |
 | 3 | Owner/migration credential leak exposes data | Owner role sees no row (FORCE RLS) but can change DDL | RLS-12 | Keep the owner password out of the server; use it only from CI/operator. |
 | 4 | Backup role abuse | `vd_backup` (daily job) is READ-ONLY. Restore needs insert, so it is a separate `vd_restore` role held by the operator only (read + insert, never update/delete) | RLS-11, BAK-2, BAK-4 | Backup bundles contain every company (sealed). Protect `VD_BACKUP_SECRET` and the bundle storage; copy off-host is an owner decision. |
@@ -23,7 +23,7 @@ It tried ~130 attacks on a real PostgreSQL; company isolation through the store 
 
 | Finding | Status |
 |---|---|
-| W1 SQL injection can declare another company | Documented as a limit (row 1, test RLS-14); code comment and claims corrected. Stronger design = owner decision |
+| W1 SQL injection can declare another company | Fixed 2026-12-22 (company proof, row 1, test RLS-14) |
 | W2 `/readyz`/ping did not detect a superuser/BYPASSRLS role or a replaced policy | Fixed (ping checks role flags and policy shape; readiness and health use it); tests H-2b |
 | W3 process crash when a connection dies between two statements | Fixed (error listener on the checked-out client); tested in a child process |
 | W4 backup role could INSERT into production | Fixed: backup is read-only, separate `vd_restore` role; tests RLS-11, BAK-4 |
@@ -35,3 +35,6 @@ It tried ~130 attacks on a real PostgreSQL; company isolation through the store 
 | systemd health unit could not write its state file | Fixed: WorkingDirectory, env examples with a state path inside ReadWritePaths |
 | `[::1]` passed with brackets to the driver | Fixed |
 Not covered by the review: Docker/systemd/Cloudflare runtime, Windows, a managed provider, the full app HTTP API with Postgres, the file store. Single-statement backup/restore of a very large table under the 15 s statement timeout was not measured.
+
+## Independent review of W1 (a fresh agent, 2026-12-22)
+The HMAC proof held (switching, mid-statement, replay, forgery, reading or replacing the key/function). One finding: where PUBLIC still has TEMPORARY, injected SQL could plant a temp view/type that captured a later company's queries on the same pooled connection, and readiness stayed green. Fixed: migration revokes TEMPORARY, the store qualifies every name, ping/readiness fail when TEMP or CREATE is possible (RLS-16). Not covered: transaction poolers, a real managed provider.

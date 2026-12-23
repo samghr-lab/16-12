@@ -60,9 +60,11 @@ export async function startPg() {
 }
 
 /* Fresh database "vd" with the three roles and the schema applied through the SAME code production uses (lib/store/pg-migrate.mjs). Returns the pool factory pieces. */
+export const PROOF_KEY = Object.freeze({ kid: "t1", key: crypto.randomBytes(32) });
+export const PROOF_ENV = "t1:" + PROOF_KEY.key.toString("base64");
 export async function provisioned(server, { migrate, provision }) {
   await provision((db) => new pg.Pool(server.adminConn(db)), { database: "velohood", roles: server.roles, passwords: server.passwords });
   const owner = new pg.Pool(server.conn(server.roles.owner));
-  try { return await migrate(owner, { roles: server.roles }); } finally { await owner.end(); }
+  try { return await migrate(owner, { roles: server.roles, proofKey: PROOF_KEY }); } finally { await owner.end(); }
 }
 export const pg = pgPkg;

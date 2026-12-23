@@ -12,7 +12,7 @@ import { migrate, provision } from "../lib/store/pg-migrate.mjs";
 import { rotateKeys } from "../lib/store/rotate.mjs";
 import { runBackup, latestBackup, restoreDrill } from "../lib/store/backup-runner.mjs";
 import { verifyBackup } from "../lib/store/backup.mjs";
-import { pgAvailable, pgRequired, startPg, provisioned, pg } from "./helpers/pg-fixture.mjs";
+import { pgAvailable, pgRequired, startPg, provisioned, pg, PROOF_KEY, PROOF_ENV } from "./helpers/pg-fixture.mjs";
 
 const HAVE_PG = pgAvailable(), skip = HAVE_PG ? false : "no PostgreSQL server binaries";
 if (!HAVE_PG && pgRequired()) test("PG-REQUIRED: server binaries present", () => assert.fail("VELODESK_REQUIRE_PG=1 but no PostgreSQL server binaries found"));
@@ -21,7 +21,7 @@ const K1 = crypto.randomBytes(32), K2 = crypto.randomBytes(32), K3 = crypto.rand
 const ring1 = { keys: { k1: K1 }, current: "k1" }, ring12 = { keys: { k1: K1, k2: K2 }, current: "k2" }, ring2 = { keys: { k2: K2 }, current: "k2" };
 before(async () => {
   if (!HAVE_PG) return; server = await startPg(); await provisioned(server, { migrate, provision });
-  app = new pg.Pool(server.conn(server.roles.app)); bk = new pg.Pool(server.conn(server.roles.backup)); base = createPgStore({ pool: app }); all = createPgStore({ pool: bk, scope: "all" });
+  app = new pg.Pool(server.conn(server.roles.app)); bk = new pg.Pool(server.conn(server.roles.backup)); base = createPgStore({ pool: app, proofKey: PROOF_KEY }); all = createPgStore({ pool: bk, scope: "all" });
   const enc = createEncryptedStore({ store: base, ...ring1 });
   for (let i = 0; i < 20; i++) await enc.putIfNew("platform/g" + i, { i, secret: "global-" + i });
   for (const t of TENANTS) { const v = scopedStore(enc, t); for (let i = 0; i < 30; i++) await v.putIfNew("tickets/" + i, { t, i, text: "ticket text " + t + i }); }
@@ -88,13 +88,13 @@ test("BAK-4: RESTORE DRILL into a separate empty database: every record identica
   const dir = tmp(); try {
     const r = await runBackup({ store: all, secret: SECRET, dir });
     await provision((db) => new pg.Pool(server.adminConn(db)), { database: "drilldb", roles: server.roles, passwords: server.passwords });
-    const own = new pg.Pool(server.conn(server.roles.owner, "drilldb")); await migrate(own, { roles: server.roles }); await own.end();
+    const own = new pg.Pool(server.conn(server.roles.owner, "drilldb")); await migrate(own, { roles: server.roles, proofKey: PROOF_KEY }); await own.end();
     const dpool = new pg.Pool(server.conn(server.roles.restore, "drilldb")), target = createPgStore({ pool: dpool, scope: "all" });
     try {
       const d = await restoreDrill({ file: r.file, secret: SECRET, target, source: all }); assert.equal(d.ok, true, JSON.stringify(d)); assert.equal(d.missing, 0); assert.equal(d.different, 0); assert.equal(d.restored, r.count); assert.equal(d.sourceOnly, 0); assert.equal(d.changedSinceBackup, 0);
       const dapp = new pg.Pool(server.conn(server.roles.app, "drilldb")); try {
-        const opened = await scopedStore(createEncryptedStore({ store: createPgStore({ pool: dapp }), keys: { k1: K1, k2: K2, k3: K3 }, current: "k3" }), "globex-inc").list("tickets/"); assert.equal(opened.length, 30, "restored company data opens with the original keys and is visible to its company only");
-        assert.equal((await dapp.query("SELECT count(*)::int n FROM vd_kv")).rows[0].n, 20, "no company declared: only the global rows of the restored database");
+        const opened = await scopedStore(createEncryptedStore({ store: createPgStore({ pool: dapp, proofKey: PROOF_KEY }), keys: { k1: K1, k2: K2, k3: K3 }, current: "k3" }), "globex-inc").list("tickets/"); assert.equal(opened.length, 30, "restored company data opens with the original keys and is visible to its company only");
+        assert.equal((await dapp.query("SELECT count(*)::int n FROM vd_kv")).rows[0].n, 0, "no company proof: nothing"); assert.equal((await createPgStore({ pool: dapp, proofKey: PROOF_KEY }).list("")).length, 20, "proven global view: only the global rows of the restored database");
       } finally { await dapp.end(); }
       const bad = JSON.parse(fs.readFileSync(r.file, "utf8")); bad.entries[3].value.c = "AAAA"; const badFile = path.join(dir, "bad.json"); fs.writeFileSync(badFile, JSON.stringify(bad));
       const dr = await restoreDrill({ file: badFile, secret: SECRET, target, source: all }); assert.equal(dr.ok, false); assert.match(dr.reason, /digest_mismatch|bad_mac/);
