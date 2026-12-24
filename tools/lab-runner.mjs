@@ -1,7 +1,8 @@
 /* LAB runner: runs on the TEST machine next to the platform. It asks for one job, runs agent/repair/VeloDesk-Repair.ps1 for a repair ID from the fixed list, and sends the status back.
      set VD_LAB_RUNNER_TOKEN, then:  node tools/lab-runner.mjs --url http://127.0.0.1:8787 [--sim] [--once]
    --sim: every system cmdlet is a fake (works anywhere with PowerShell; proves the wiring, NOT the repair). Without --sim it is REAL and needs Windows, elevated for service repairs. */
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import { fileURLToPath, pathToFileURL } from "node:url";
 import { REPAIR_CARDS } from "../lib/platform/repair-cards.mjs";
 
@@ -18,14 +19,16 @@ function fakeWorld(repair, dir) {
   if (repair === "disk_cleanup") { env.TEMP = path.join(dir, "Temp"); env.windir = path.join(dir, "nowhere"); env.SystemDrive = "C:"; fs.mkdirSync(env.TEMP, { recursive: true }); const f = path.join(env.TEMP, "old.tmp"), old = new Date(Date.now() - 30 * 86400000); fs.writeFileSync(f, "x"); fs.utimesSync(f, old, old); }
   return { world: w, env };
 }
-export function runRepair({ repair, consent }, { sim }) {
+/* asynchronous on purpose: a repair takes seconds, and the caller (journey.mjs) serves HTTP from the same process */
+const exec = promisify(execFile);
+export async function runRepair({ repair, consent }, { sim }) {
   if (!Object.prototype.hasOwnProperty.call(REPAIR_CARDS, repair)) return { status: "blocked", reason: "unknown_repair", mode: "execute" };
   const flags = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File"]; let dir = null;
   try {
     let args;
     if (sim) { dir = fs.mkdtempSync(path.join(os.tmpdir(), "vd-lab-")); const f = path.join(dir, "s.json"); fs.writeFileSync(f, JSON.stringify({ repair, mode: "execute", consent, ...fakeWorld(repair, dir) })); args = [...flags, DRIVER, "-Scenario", f]; }
     else args = [...flags, SCRIPT, "-Id", repair, "-Execute", ...(consent ? ["-Consent"] : [])];
-    const r = spawnSync(psExe(), args, { encoding: "utf8", timeout: 4 * 60_000, env: { ...process.env, DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1" } });
+    const r = await exec(psExe(), args, { encoding: "utf8", timeout: 4 * 60_000, env: { ...process.env, DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1" } });
     const last = JSON.parse(String(r.stdout || "").trim().split("\n").pop()), out = sim ? last.result : last;
     return { status: out.status, reason: out.reason, mode: "execute" };
   } catch { return { status: "failed", reason: "runner_could_not_run_the_script", mode: "execute" }; } finally { if (dir) fs.rmSync(dir, { recursive: true, force: true }); }
@@ -34,7 +37,7 @@ export function runRepair({ repair, consent }, { sim }) {
 export async function pollOnce({ url, token, sim }) {
   const post = async (p, body) => { const r = await fetch(url + p, { method: "POST", headers: { "content-type": "application/json", "x-vd-lab-token": token }, body: JSON.stringify(body) }); if (!r.ok) throw new Error(p + " -> HTTP " + r.status); return r.json(); };
   const { job } = await post("/api/lab/repair/claim", {}); if (!job) return null;
-  const res = runRepair(job, { sim }), sent = await post("/api/lab/repair/result", { jobId: job.jobId, ...res, evidence: sim ? "simulated" : "real" });
+  const res = await runRepair(job, { sim }), sent = await post("/api/lab/repair/result", { jobId: job.jobId, ...res, evidence: sim ? "simulated" : "real" });
   return { repair: job.repair, ...res, accepted: sent.ok === true };
 }
 
