@@ -21,7 +21,7 @@ function Get-PhysicalDisk{ param($ErrorAction) return @($W.disks | ForEach-Objec
 function Get-NetAdapter{ param([switch]$Physical,$ErrorAction) return @($W.adapters | ForEach-Object{ [pscustomobject]@{Name=$_.name;Status='Up';ifIndex=$_.index} }) }
 function Find-Adapter($i){ return @($W.adapters | Where-Object{ $_.index -eq $i })[0] }
 function Get-NetIPAddress{ param($InterfaceIndex,$AddressFamily,$ErrorAction) return [pscustomobject]@{IPAddress=(Find-Adapter $InterfaceIndex).ip} }
-function Get-NetIPInterface{ param($InterfaceIndex,$AddressFamily,$ErrorAction) $d='Disabled'; if((Find-Adapter $InterfaceIndex).dhcp){$d='Enabled'}; return [pscustomobject]@{Dhcp=$d} }
+function Get-NetIPInterface{ param($InterfaceIndex,$AddressFamily,$ErrorAction) if((Find-Adapter $InterfaceIndex).noIpv4){ Write-Error -Message 'No matching MSFT_NetIPInterface' -Category ObjectNotFound -ErrorAction Stop }; $d='Disabled'; if((Find-Adapter $InterfaceIndex).dhcp){$d='Enabled'}; return [pscustomobject]@{Dhcp=$d} }
 function Get-NetRoute{ param($InterfaceIndex,$DestinationPrefix,$ErrorAction) if((Find-Adapter $InterfaceIndex).gateway){ return [pscustomobject]@{NextHop='10.0.0.1'} } }
 function ipconfig{ Log ('ipconfig:'+($args -join ' ')); if($W.renewWorks){ $n=$args[1]; $a=@($W.adapters | Where-Object{ $_.name -eq $n })[0]; $a.ip='10.0.0.20'; $a.gateway=$true } }
 function w32tm{ if($args[0] -eq '/resync'){ Log 'resync'; if($W.resyncWorks){ $W.skew=0.2 }; return }; if($null -eq $W.skew){ return 'error: 0x800705B4' }; return ('12:00:00, +{0}s' -f ([double]$W.skew).ToString('00.0000000',[Globalization.CultureInfo]::InvariantCulture)) }
