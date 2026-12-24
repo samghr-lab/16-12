@@ -141,5 +141,7 @@ console.log("غير مربوط بعد: البريد والإشعارات، Jira/
 if (keep) {
   console.log("\nالمنصة تعمل: " + BASE + "/app/login   (runner محاكاة يعمل؛ Ctrl+C للإيقاف)");
   for (const [n, c] of [["lead", lead], ["technician", tech], ["employee", emp]]) console.log(n + ": login=" + c.login + "  access key=" + c.key + "  TOTP secret=" + c.secret);
-  setInterval(() => pollOnce({ url: BASE, token, sim: true }).catch(() => {}), 3000);
+  /* keep mode: the Node "device" also answers the bot's probes (a stopped spooler), so a chat typed in the browser moves on */
+  const fake = { spooler: "stopped", spooler_start_type: "automatic", scope: "device", queue_jobs: 1 };
+  setInterval(async () => { try { await pollOnce({ url: BASE, token, sim: true }); const p = await device("/api/device/probe/claim"); if (p.request) await device("/api/device/probe/result", { requestId: p.request.requestId, facts: fake }); } catch { /* next tick */ } }, 3000);
 } else { await app.close(); fs.rmSync(dataDir, { recursive: true, force: true }); process.exit(failed ? 1 : 0); }
