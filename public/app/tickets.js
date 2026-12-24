@@ -1,9 +1,19 @@
 /* Parts of a ticket shared by the technician and employee pages. Data is only ever set as text (images come back as base64 from the desk and are shown as data: URLs). */
-import { api, say, t, el, when } from "/app/common.js";
+import { api, say, t, el, when, curLang } from "/app/common.js";
 
 export const stateLabel = (s) => t("st_" + s);
 export const catLabel = (c) => t("cat_" + c);
 export const call = (id, action, body) => api("/api/desk/tickets/" + id + "/" + action, { method: "POST", body });
+
+/* staff only: the repair card linked to the ticket's leaf. Information only: there is no run button. */
+export function repairBox(card) {
+  if (!card) return [];
+  const L = (x) => x[curLang()] || x.ar;
+  const row = (k, v) => el("p", {}, el("strong", { textContent: t(k) + ": " }), v);
+  return [el("h2", { textContent: t("repair_card") }), el("div", { className: "msg bot" }, el("strong", { textContent: L(card.title) + " · " + card.risk }),
+    row("rc_condition", L(card.condition)), row("rc_verify", L(card.verification)), row("rc_rollback", L(card.rollback)), row("rc_stop", L(card.stop)),
+    el("small", { textContent: t("rc_simulated") + " · agent/repair: -Id " + card.id }))];
+}
 
 export function dialogBox(k) {
   if (!k.dialog || !k.dialog.length) return [];

@@ -1,5 +1,5 @@
 import { boot, api, say, t, el, $, onLang, paint, when } from "/app/common.js";
-import { stateLabel, catLabel, call, dialogBox, commentsBox, attachmentsBox, reopenBox } from "/app/tickets.js";
+import { stateLabel, catLabel, call, dialogBox, commentsBox, attachmentsBox, reopenBox, repairBox } from "/app/tickets.js";
 const s = await boot(["technician", "lead"]);
 const CATS = ["network", "signin", "performance", "software", "printer", "cloud", "email", "files", "mobile", "av", "rooms", "boot", "field", "security", "Other"];
 const DONE = ["RESOLVED_AUTO", "RESOLVED_GUIDED", "RESOLVED_L2", "CLOSED", "CLOSED_TIMEOUT"];
@@ -65,7 +65,7 @@ async function openTicket(id, keepScroll) {
     el("p", { textContent: k.summary }), sla, link("reopen_of", v.reopenOf), link("reopened_as", v.reopenedAs), link("merged_into", v.mergedInto),
     ...(v.duplicates.length ? v.duplicates.map((n) => link("duplicates", n)) : []),
     fields, el("div", {}, ...buttons), note,
-    ...dialogBox(v), ...commentsBox({ ...v, id }, { staff: true, done }), ...attachmentsBox({ ...v, id }, { closed: DONE.includes(k.state), done }), ...tail,
+    ...repairBox(v.repair), ...dialogBox(v), ...commentsBox({ ...v, id }, { staff: true, done }), ...attachmentsBox({ ...v, id }, { closed: DONE.includes(k.state), done }), ...tail,
     el("details", {}, el("summary", { textContent: t("tech_details") }),
       ...section("L2 Handoff Bundle", k.handoff), ...section("L2 summary", k.l2Summary), ...section("Proposed fix", k.proposedFix), ...section("Diagnostics", k.diagnostics), ...section("Attempts", k.attempts), ...section("Runs", k.runs), ...section("Remote sessions", k.remoteSessions), ...section("History", k.events))].filter(Boolean)); // replaceChildren would print "null"
   if (!keepScroll) box.scrollIntoView();
