@@ -15,6 +15,20 @@ export function repairBox(card) {
     el("small", { textContent: t("rc_simulated") + " · agent/repair: -Id " + card.id }))];
 }
 
+/* shown only when the server runs in LAB mode (it sends k.lab to staff) */
+export function labBox(k, { done }) {
+  if (!k.lab) return [];
+  const rows = k.lab.runs.map((r) => el("p", { textContent: when(r.at) + " · " + r.repair + " · " + r.status + (r.reason ? " (" + r.reason + ")" : "") + (r.evidence ? " · " + r.evidence : "") }));
+  const out = el("p"), head = el("h2", { textContent: t("lab_title") });
+  if (!k.lab.canRun || !["ESCALATED_L2", "IN_PROGRESS_L2"].includes(k.state)) return rows.length ? [head, ...rows] : [];
+  const pick = el("select", {}, ...k.lab.repairs.map((id) => el("option", { value: id, textContent: id }))); if (k.repair) pick.value = k.repair.id;
+  const consent = el("input", { type: "checkbox" }); consent.style.width = "auto";
+  const run = el("button", { type: "button", textContent: t("lab_run"), on: { click: async () => {
+    const r = await call(k.id, "lab-run", { repair: pick.value, consent: consent.checked });
+    if (!r.ok) return say(out, r); done(); } } });
+  return [head, ...rows, pick, el("label", {}, consent, " " + t("lab_consent")), run, el("button", { type: "button", className: "alt", textContent: t("lab_refresh"), on: { click: done } }), out];
+}
+
 export function dialogBox(k) {
   if (!k.dialog || !k.dialog.length) return [];
   const rows = k.dialog.map((d) => {
