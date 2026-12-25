@@ -1,0 +1,10 @@
+# Cloudflare Tunnel config (template). Fill <TUNNEL_ID> and the host name; the credentials file is created by `cloudflared tunnel create` and stays on the server (0600), never in Git.
+tunnel: <TUNNEL_ID>
+credentials-file: /etc/cloudflared/<TUNNEL_ID>.json
+ingress:
+  - hostname: staging.example.invalid
+    service: https://127.0.0.1:8787
+    originRequest:
+      originServerName: staging.example.invalid
+      caPool: /etc/cloudflared/origin-ca.pem   # verify the origin certificate: no noTLSVerify
+  - service: http_status:404

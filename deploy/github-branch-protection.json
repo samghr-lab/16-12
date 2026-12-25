@@ -1,0 +1,15 @@
+{
+  "_comment": "LIGHT protection, approved by the owner 2026-12-22 for main and import/velodesk-p1-p5: PR required with 0 approvals, no force push, no deletion, conversations resolved. Apply: gh api -X PUT repos/samghr-lab/16-12/branches/<branch>/protection --input <this file without _comment>. No required status checks: every workflow is path-filtered, so a required check would block unrelated PRs forever. enforce_admins is false while there is ONE reviewer. With a second reviewer: require 1 code-owner approval and enforce_admins true.",
+  "required_status_checks": null,
+  "enforce_admins": false,
+  "required_pull_request_reviews": {
+    "required_approving_review_count": 0,
+    "require_code_owner_reviews": false,
+    "dismiss_stale_reviews": false
+  },
+  "restrictions": null,
+  "required_linear_history": false,
+  "allow_force_pushes": false,
+  "allow_deletions": false,
+  "required_conversation_resolution": true
+}

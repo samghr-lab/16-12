@@ -1,0 +1,12 @@
+node_modules/
+*.pfx
+*.p12
+*.pem
+*.key
+.env
+.env.*
+dist/
+.dev-data/
+__pycache__/
+*.pyc
+.pytest_cache/
