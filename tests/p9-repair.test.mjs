@@ -39,6 +39,8 @@ test("P9-2 the card is shown to staff only", () => {
   const t = { id: 1, state: "ESCALATED_L2", level: "L2", createdAt: new Date(0).toISOString(), updatedAt: new Date(0).toISOString(), events: [], triage: { tree: "printer", leafId: "PR-L3" } };
   assert.equal(staffView(t, new Map(), 0).repair.id, "spooler");
   assert.ok(!JSON.stringify(employeeView(t, 0)).includes("spooler"));
+  assert.ok(staffView(t, new Map(), 0, TREES).routes.some((r) => r.action === "service_restart:Spooler"));
+  assert.equal(employeeView(t, 0).routes, undefined);
 });
 T("P9-3 spooler: plan changes nothing; success still needs the user; a dying service is stopped again; servers, shares, disabled and non-admin are refused", () => {
   let r = sim("spooler", "plan", ws()); is(r, "planned"); assert.deepEqual(r.calls, []);

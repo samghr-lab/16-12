@@ -1,0 +1,28 @@
+# Repair waves A to D
+
+Evidence: [simulated]. Nothing here is proven on Windows 10/11, a real Active Directory or a Microsoft tenant.
+
+| Wave | Script | Directory (simulated) | Written steps |
+|---|---|---|---|
+| done (phase 2 + DNS) | 8 | - | - |
+| A: on the device, low risk | 24 | - | 9 |
+| B: on the device, higher risk | 12 | - | 19 |
+| C: needs directory, mail, files or server | - | 24 | - |
+| D: never automatic | - | - | 14 |
+
+Total 110 actions of the decision trees. Source of truth: `lib/platform/action-routes.mjs`.
+
+## Waves A and B
+`agent/repair/VeloDesk-Wave.ps1 -Id <repair> [-Target x] [-Execute] [-Consent] [-Approved] [-Undo]`. Default is a read-only plan.
+Wave B and configuration changes need `-Approved`. Session-touching repairs need `-Consent`. State is saved before the change; elevated repairs keep it where only administrators can write.
+The script is a manual tool: no agent, service or ticket runs it. The switches record a decision, they do not authenticate anyone.
+
+Known limits: `reboot_*`, `winsock_reset`, `sfc` and `dism` have no undo. `snmp_status_disable`, `onedrive_reset`, `app_repair` (needs a recent winget) and `schedule_scan` are the ones most likely to behave differently on real Windows.
+
+## Wave C
+`lib/platform/directory-sim.mjs` is a fictional company in memory. `node tools/directory-demo.mjs` shows it. Privileged accounts are refused; account recovery needs identity verification; the approver is never the requester. Passing `approvedBy` is a parameter here, not an authenticated approval: a real connector must take it from the platform's approval flow. It is not connected to tickets yet.
+
+## Before any of this runs for a company
+1. Each script repair on a Windows 10/11 test device, healthy and broken.
+2. A real AD connector and Entra consent for wave C.
+3. A signed agent and the approval flow binding the approval to the exact repair and target.
