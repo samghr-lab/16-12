@@ -140,7 +140,7 @@ Add-VdRepair 'port_wsd_to_tcp' @{wave='A';admin=$true;approval=$true;target='^[^
  verify={ param($t,$s) return ([string](Get-Printer -Name $s.printer).PortName -eq ('IP_'+$s.ip)) }
  undo={ param($t,$s) Set-Printer -Name $s.printer -PortName $s.previous -ErrorAction Stop } }
 
-function Get-VdTcpPort([string]$Name){ return @(Get-CimInstance -ClassName Win32_TCPIPPrinterPort -ErrorAction Stop | Where-Object{ $_.Name -eq $Name }) }
+function Get-VdTcpPort([string]$Name){ return ,@(Get-CimInstance -ClassName Win32_TCPIPPrinterPort -ErrorAction Stop | Where-Object{ $_.Name -eq $Name }) }
 Add-VdRepair 'snmp_status_disable' @{wave='A';admin=$true;approval=$true;target=$VdName;ok='needs_user_confirmation'
  probe={ param($t) $p=Get-Printer -Name $t -ErrorAction Stop; $port=Get-VdTcpPort ([string]$p.PortName); if($port.Count -ne 1){ return Block 'not_a_tcpip_port' }; if(-not $port[0].SNMPEnabled){ return Fine 'snmp_already_off' }; return Need @{port=[string]$p.PortName} }
  apply={ param($t,$s) Set-CimInstance -InputObject (Get-VdTcpPort $s.port)[0] -Property @{SNMPEnabled=$false} -ErrorAction Stop }
@@ -182,7 +182,7 @@ Add-VdRepair 'onedrive_reset' @{wave='A';consent=$true;approval=$true;ok='needs_
 
 # cache only (not cookies, passwords or history), renamed rather than deleted
 function Get-VdBrowserCache([string]$B){ $rel=@{chrome='Google\Chrome\User Data\Default\Cache';edge='Microsoft\Edge\User Data\Default\Cache'}[$B]; return Join-Path $env:LOCALAPPDATA $rel }
-function Get-VdBrowserProc([string]$B){ return @(Get-Process -Name @{chrome='chrome';edge='msedge'}[$B] -ErrorAction SilentlyContinue) }
+function Get-VdBrowserProc([string]$B){ return ,@(Get-Process -Name @{chrome='chrome';edge='msedge'}[$B] -ErrorAction SilentlyContinue) }
 Add-VdRepair 'browser_clean' @{wave='A';consent=$true;target='^(chrome|edge)$';ok='needs_user_confirmation'
  probe={ param($t) $c=Get-VdBrowserCache $t; if(-not (Test-Path -LiteralPath $c)){ return Fine 'no_cache_folder' }; if((Get-VdBrowserProc $t).Count -gt 0){ return Block 'close_the_browser_first' }; return Need @{path=$c;backup=($c+'.vdbak-'+(Get-Date -Format 'yyyyMMddHHmmss'))} }
  apply={ param($t,$s) Rename-Item -LiteralPath $s.path -NewName (Split-Path -Leaf $s.backup) -ErrorAction Stop }
