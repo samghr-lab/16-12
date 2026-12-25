@@ -22,15 +22,16 @@ function Test-Connection{ param($ComputerName,$Count,[switch]$Quiet) return [boo
 function Get-NetIPInterface{ param($InterfaceAlias,$AddressFamily,$ErrorAction) return [pscustomobject]@{Dhcp=$W.nic.dhcp} }
 function Set-NetIPInterface{ param($InterfaceAlias,$AddressFamily,$Dhcp,$ErrorAction) Log "dhcp:$Dhcp"; $W.nic.dhcp=$Dhcp }
 function Get-NetIPAddress{ param($InterfaceAlias,$AddressFamily,$ErrorAction) return [pscustomobject]@{IPAddress=$W.nic.ip;PrefixLength=24} }
+function Get-NetNeighbor{ param($IPAddress,$ErrorAction) if($W.neighbor){ return [pscustomobject]@{State=$W.neighbor} } }
 function Get-NetRoute{ param($InterfaceAlias,$DestinationPrefix,$ErrorAction) if($W.nic.gateway){ return [pscustomobject]@{NextHop=$W.nic.gateway} } }
 function Remove-NetRoute{ param($InterfaceAlias,$DestinationPrefix,[switch]$Confirm,$ErrorAction) Log 'route-del'; $W.nic.gateway='' }
 function Get-DnsClientServerAddress{ param($InterfaceAlias,$AddressFamily,$ErrorAction) return [pscustomobject]@{ServerAddresses=@($W.nic.dns)} }
-function Set-DnsClientServerAddress{ param($InterfaceAlias,[switch]$ResetServerAddresses,$ServerAddresses,$ErrorAction) if($ResetServerAddresses){ Log 'dns-reset' } else { Log ('dns-set:'+($ServerAddresses -join ',')) } }
+function Set-DnsClientServerAddress{ param($InterfaceAlias,[switch]$ResetServerAddresses,$ServerAddresses,$ErrorAction) if($ResetServerAddresses){ Log 'dns-reset'; $W.nic.dns=@() } else { Log ('dns-set:'+($ServerAddresses -join ',')); $W.nic.dns=@($ServerAddresses) } }
 function New-NetIPAddress{ param($InterfaceAlias,$IPAddress,$PrefixLength,$DefaultGateway,$ErrorAction) Log "ip-set:$IPAddress"; $W.nic.ip=$IPAddress; $W.nic.gateway=$DefaultGateway }
 function ipconfig{ Log 'renew'; if($W.renewWorks){ $W.nic.ip='10.0.0.50'; $W.nic.gateway='10.0.0.1' } else { $W.nic.ip='169.254.1.2' } }
 function netsh{ $line=$args -join ' '; Log "netsh:$line"; Ok
  if($line -like 'wlan show profile*'){ if(@($W.profiles) -notcontains ($args[3] -replace '^name=','')){ $global:LASTEXITCODE=1 } }
- elseif($line -like 'wlan export*'){ Set-Content -LiteralPath (Join-Path ($args[4] -replace '^folder=','') 'p.xml') -Value ($args[3] -replace '^name=','') }
+ elseif($line -like 'wlan export*'){ if(Fails 'export'){ $global:LASTEXITCODE=1; return }; Set-Content -LiteralPath (Join-Path ($args[4] -replace '^folder=','') 'p.xml') -Value ($args[3] -replace '^name=','') }
  elseif($line -like 'wlan delete*'){ $n=$args[3] -replace '^name=',''; $W.profiles=@($W.profiles | Where-Object{ $_ -ne $n }) }
  elseif($line -like 'wlan add*'){ $W.profiles=@($W.profiles)+@((Get-Content -LiteralPath ($args[3] -replace '^filename=','') -TotalCount 1)) }
  elseif($line -like 'winsock*'){ Code 'winsock' } }
@@ -71,15 +72,25 @@ function Get-MpComputerStatus{ param($ErrorAction) return [pscustomobject]@{Anti
 function Update-MpSignature{ param($ErrorAction) Log 'sig' }
 function Start-MpScan{ param($ScanType,$ErrorAction) Log "mpscan:$ScanType" }
 function Get-MpThreat{ param($ErrorAction) if($W.threatRemains){ return [pscustomobject]@{IsActive=$true} } }
-function cmdkey{ $a=[string]$args[0]; Ok; $n=$a -replace '^/(list|delete):',''; if($a -like '/list:*'){ if(@($W.creds) -contains $n){ return "Target: $n" }; return '* NONE *' }; Log "cmdkey-del:$n"; $W.creds=@($W.creds | Where-Object{ $_ -ne $n }) }
-function winget{ $verb=$args[0]; $pkg=$args[2]; Ok; if($verb -eq 'list'){ if(@($W.packages) -notcontains $pkg){ $global:LASTEXITCODE=1 }; return }; Log "winget:$verb $pkg"; Code 'winget'; if($LASTEXITCODE -eq 0){ if($verb -eq 'install'){ $W.packages=@($W.packages)+@($pkg) }; if($verb -eq 'uninstall'){ $W.packages=@($W.packages | Where-Object{ $_ -ne $pkg }) } } }
+function cmdkey{ Ok; $x=[string]$args[0]; if($x -eq '/list'){ 'Informations d''identification :'; foreach($c in @($W.creds)){ "    Cible : Domain:target=$c"; '    Type : x' }; return }; $n=$x -replace '^/delete:',''; Log "cmdkey-del:$n"; $W.creds=@($W.creds | Where-Object{ $_ -ne $n }) }
+function winget{ $verb=$args[0]; $pkg=$args[2]; Ok; if($verb -eq 'list'){ if(Fails 'winget-list'){ $global:LASTEXITCODE=1 } elseif(@($W.packages) -notcontains $pkg){ $global:LASTEXITCODE=-1978335212 }; return }; Log "winget:$verb $pkg"; Code 'winget'; if($LASTEXITCODE -eq 0){ if($verb -eq 'install'){ $W.packages=@($W.packages)+@($pkg) }; if($verb -eq 'uninstall'){ $W.packages=@($W.packages | Where-Object{ $_ -ne $pkg }) } } }
+function Rename-Item{ param($LiteralPath,$NewName,$ErrorAction) if($W.lockOnce -and ($LiteralPath -replace '\\','/').EndsWith([string]$W.lockOnce)){ $W.lockOnce=''; throw 'locked' }; Microsoft.PowerShell.Management\Rename-Item -LiteralPath $LiteralPath -NewName $NewName -ErrorAction Stop }
+# every file outside the saved state, byte for byte (folders renamed aside by an undo are ignored)
+function Snap([string]$Root){ $m=@{}; foreach($f in @(Get-ChildItem -LiteralPath $Root -Recurse -File -Force)){ $rel=$f.FullName.Substring($Root.Length+1) -replace '\\','/'; if($rel -like 'state/*' -or $rel -like '*.vdnew-*'){ continue }; $m[$rel]=[Convert]::ToBase64String([IO.File]::ReadAllBytes($f.FullName)) }; return $m }
 
 $out=@{}
 foreach($s in @(Get-Content -Raw -LiteralPath $Scenarios | ConvertFrom-Json | ForEach-Object{ $_ })){
  $script:W=$s.world; $script:Calls=New-Object System.Collections.ArrayList
  $env:windir=Join-Path $s.root 'win'; $env:LOCALAPPDATA=Join-Path $s.root 'local'; $env:ProgramFiles=Join-Path $s.root 'pf'; $env:ProgramData=Join-Path $s.root 'pd'; $env:SystemDrive='C:'; $env:USERNAME='sim'
  $script:VdStateDir=Join-Path $s.root 'state'
- $r=Invoke-VdWave ([string]$s.repair) ([string]$s.mode) ([string]$s.target) ([bool]$s.consent) ([bool]$s.approved)
- $out[[string]$s.name]=@{result=$r;calls=@($script:Calls)}
+ function Go([string]$m){ return Invoke-VdWave ([string]$s.repair) $m ([string]$s.target) ([bool]$s.consent) ([bool]$s.approved) }
+ if([string]$s.mode -eq 'roundtrip'){
+  $w0=$W | ConvertTo-Json -Depth 8 | ConvertFrom-Json; $f0=Snap $s.root
+  $r=Go 'execute'; $mid=Snap $s.root
+  if($s.append){ [IO.File]::AppendAllText((Join-Path $s.root 'win/System32/drivers/etc/hosts'),[string]$s.append) }
+  if($s.failUndo){ Put $W 'fail' @($s.failUndo) }
+  $u=Go 'undo'
+  $out[[string]$s.name]=@{result=$r;undo=$u;calls=@($script:Calls);before=$w0;after=$W;files=$f0;mid=$mid;filesAfter=(Snap $s.root)}
+ } else { $r=Go ([string]$s.mode); $out[[string]$s.name]=@{result=$r;calls=@($script:Calls);stateDirExists=(Test-Path -LiteralPath $script:VdStateDir)} }
 }
-@{ids=@($VdRepairs.Keys);defs=@($VdRepairs.Keys | ForEach-Object{ $d=$VdRepairs[$_]; @{id=$_;wave=$d.wave;consent=[bool]$d.consent;approval=[bool]($d.approval -or $d.wave -eq 'B');admin=[bool]$d.admin;undo=[bool]$d.undo;target=[bool]$d.target} });results=$out} | ConvertTo-Json -Depth 9 -Compress
+@{ids=@($VdRepairs.Keys);defs=@($VdRepairs.Keys | ForEach-Object{ $d=$VdRepairs[$_]; @{id=$_;wave=$d.wave;consent=[bool]$d.consent;approval=[bool]($d.approval -or $d.wave -eq 'B');admin=[bool]$d.admin;undo=[bool]$d.undo;checked=[bool]$d.undone;user=[bool]$d.user;target=[bool]$d.target} });results=$out} | ConvertTo-Json -Depth 10 -Compress

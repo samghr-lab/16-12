@@ -29,8 +29,17 @@ test("P12-3 a change that does not verify is never reported as success and is ro
     if (DIRECTORY_ACTIONS[id].readOnly) continue;
     const s = make({ fail: [id] }), before = s.directory.snapshot();
     const r = s.run(id, { ...ok, target });
-    assert.ok(["rolled_back", "failed"].includes(r.status), id + " " + r.status); assert.deepEqual(s.directory.get(), before, id);
+    /* a reset password or a revoked session cannot be taken back: those report failed, everything else is restored */
+    if (DIRECTORY_ACTIONS[id].undo) { assert.equal(r.status, "rolled_back", id); assert.deepEqual(s.directory.get(), before, id); } else assert.equal(r.status, "failed", id);
   }
+});
+test("P12-3b a natural failure (the old version is bad too) is rolled back; casing and odd targets do not slip through", () => {
+  const c = sampleCompany(); c.shares.finance.files["budget.xlsx"].versions = ["corrupt"];
+  const directory = createDirectorySim(c), { run } = createDirectoryActions({ directory });
+  assert.equal(run("version_history_restore", { ...ok, target: "finance/budget.xlsx" }).status, "rolled_back");
+  assert.deepEqual(directory.get(), c);
+  assert.equal(run("sd_task:unlock", { ...ok, target: "karim@acme.test", approvedBy: "Karim@ACME.test " }).reason, "approver_must_be_another_person");
+  for (const target of ["toString/x", "finance/toString"]) assert.equal(run("version_history_restore", { ...ok, target }).status, "blocked", target);
 });
 test("P12-4 privileged accounts, unsafe targets and dirty mail are refused", () => {
   const s = make();

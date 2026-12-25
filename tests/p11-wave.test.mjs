@@ -34,8 +34,6 @@ const CASES = {
   sync_resume: ["", { processes: [] }, { processes: [proc("OneDrive")] }, "onedrive_running", oneDrive],
   onedrive_reset: ["", { processes: [] }, null, "onedrive_not_installed", oneDrive],
   browser_clean: ["chrome", { processes: [] }, { processes: [proc("chrome")] }, "close_the_browser_first", file("local/Google/Chrome/User Data/Default/Cache/a.bin")],
-  reboot_retry: ["", { rebootPending: true }, { rebootPending: false }, "no_pending_restart"],
-  reboot_with_baseline: ["", { uptimeDays: 30 }, { uptimeDays: 1 }, "restarted_recently"],
   recycle_cleanup: ["", { free: 2 * GB, gain: GB }, { free: 50 * GB }, "enough_free_space"],
   update_cleanup: ["", { free: 2 * GB, gain: GB }, { free: 50 * GB }, "enough_free_space"],
   schedule_scan: ["", { scanTime: "10:00:00" }, { scanTime: "13:00:00" }, "already_at_lunch"],
@@ -47,12 +45,17 @@ const CASES = {
   credentials_clear: ["TERMSRV/srv1", { creds: ["TERMSRV/srv1"] }, { creds: [] }, "no_such_credential"],
   ost_rebuild: ["user.ost", { processes: [] }, { processes: [proc("OUTLOOK")] }, "close_outlook_first", file("local/Microsoft/Outlook/user.ost")],
   adware_clean: ["", { defender: true }, { defender: false }, "defender_not_active_use_company_av"],
-  driver_reinstall: [DEV, { device: { status: "Error", class: "Net" } }, { device: { status: "Error", class: "DiskDrive" } }, "critical_device"],
+  driver_reinstall: [DEV, { device: { status: "Error", class: "Camera" } }, { device: { status: "Error", class: "USB" } }, "device_class_not_allowed"],
   app_repair: ["7zip.7zip", { packages: ["7zip.7zip"] }, { packages: [] }, "not_installed"],
   app_reinstall: ["7zip.7zip", { packages: ["7zip.7zip"] }, { packages: [] }, "not_installed"],
   catalog_install: ["7zip.7zip", { packages: [] }, { packages: ["7zip.7zip"] }, "already_installed"],
 };
 const SUCCESS = new Set(["verified", "needs_user_confirmation"]);
+/* repairs of the employee's own profile: run as the employee, never elevated */
+const USER = new Set("privacy_permission_grant proxy_off startup_disable default_printer_set job_cancel_single process_kill_reopen addin_disable sync_resume onedrive_reset browser_clean recycle_cleanup credentials_clear ost_rebuild".split(" "));
+/* CRLF, a byte-order mark, a non-UTF8 byte, one line with two names, no final newline */
+const HOSTS = Buffer.from("\ufeff# keep intra.acme.test\r\n10.9.9.9 intra.acme.test licence.acme.test # caf", "utf8");
+const hostsFile = (root) => { const f = path.join(root, "win/System32/drivers/etc/hosts"); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, Buffer.concat([HOSTS, Buffer.from([0xe9]), Buffer.from("\r\n10.0.0.2 other.acme.test")])); };
 
 let R = null;
 function run() {
@@ -60,28 +63,38 @@ function run() {
   const scenarios = [], add = (name, id, mode, world, extra = {}, setup) => {
     const root = extra.root || fs.mkdtempSync(path.join(os.tmpdir(), "vd-wv-"));
     if (setup && !extra.root) setup(root);
-    scenarios.push({ name, repair: id, mode, target: CASES[id]?.[0] ?? "", consent: true, approved: true, world: { elevated: true, reg: {}, fail: [], ...JSON.parse(JSON.stringify(world)) }, ...extra, root });
+    scenarios.push({ name, repair: id, mode, target: CASES[id]?.[0] ?? "", consent: true, approved: true, world: { elevated: !USER.has(id), reg: {}, fail: [], ...JSON.parse(JSON.stringify(world)) }, ...extra, root });
     return root;
   };
   for (const [id, [, broken, healthy, , setup]] of Object.entries(CASES)) {
     add(id + "/plan", id, "plan", broken, {}, setup);
-    const root = add(id + "/execute", id, "execute", broken, {}, setup);
-    /* the undo scenario starts from the changed world: same files and saved state */
-    add(id + "/undo", id, "undo", broken, { root });
+    add(id + "/execute", id, "execute", broken, {}, setup);
+    add(id + "/round", id, "roundtrip", broken, {}, setup);
     if (healthy) add(id + "/refused", id, "execute", healthy, id === "hosts_clean" ? { target: "absent.acme.test" } : {}, setup);
     else if (id === "onedrive_reset" || id === "wu_reset") add(id + "/refused", id, "execute", broken);
     add(id + "/noconsent", id, "execute", broken, { consent: false, approved: false }, setup);
-    add(id + "/user", id, "execute", { ...broken, elevated: false }, {}, setup);
+    add(id + "/wronglevel", id, "execute", { ...broken, elevated: USER.has(id) }, {}, setup);
   }
   add("fail/dism", "dism", "execute", { fail: ["dism"] }); add("fail/sfc", "sfc", "execute", { fail: ["sfc"] });
   add("fail/power", "power_plan_set", "execute", { plan: SAVER, fail: ["plan"] }); add("fail/mic", "privacy_permission_grant", "execute", { reg: { [MIC + "|Value"]: "Deny" }, fail: ["reg"] });
   add("fail/ip", "ip_auto", "execute", { ...CASES.ip_auto[1], renewWorks: false });
   add("fail/av", "adware_clean", "execute", { defender: true, threatRemains: true });
-  add("fail/untrusted", "hosts_clean", "execute", { untrustedState: true }, {}, CASES.hosts_clean[4]);
+  add("fail/untrusted", "hosts_clean", "execute", { untrustedState: true }, {}, hostsFile);
+  add("fail/undo", "power_plan_set", "roundtrip", { plan: SAVER }, { failUndo: ["plan"] });
+  add("fail/export", "wifi_profile_forget", "execute", { profiles: ["Office-WiFi"], fail: ["export"] }, {}, file("state/wifi-old/p.xml", "OldNet"));
+  add("lock/wu", "wu_reset", "execute", { ...CASES.wu_reset[1], lockOnce: "win/SoftwareDistribution" }, {}, CASES.wu_reset[4]);
+  add("lock/browser", "browser_clean", "execute", { processes: [], lockOnce: "Default/Cache" }, {}, CASES.browser_clean[4]);
+  add("lock/ost", "ost_rebuild", "execute", { processes: [], lockOnce: "user.ost" }, {}, CASES.ost_rebuild[4]);
+  add("winget/unreadable", "catalog_install", "execute", { packages: ["7zip.7zip"], fail: ["winget-list", "winget"] });
+  add("proxy/second-alive", "proxy_off", "execute", { tcpAnswers: true, reg: { [IE + "|ProxyEnable"]: 1, [IE + "|ProxyServer"]: "http=10.1.1.1:80;https=10.1.1.2:443" } });
+  add("ip/silent-gateway", "ip_auto", "execute", { ...CASES.ip_auto[1], neighbor: "Reachable" });
+  add("hosts/round", "hosts_clean", "roundtrip", {}, {}, hostsFile);
+  add("hosts/later-edit", "hosts_clean", "roundtrip", {}, { append: "\r\n10.0.0.3 new.acme.test" }, hostsFile);
   add("bad/target", "hosts_clean", "execute", {}, { target: "a b; rm" }); add("bad/pkg", "catalog_install", "execute", { packages: [] }, { target: "Evil.Tool" });
   add("bad/id", "format_disk", "execute", {}); add("bad/case", "SFC", "execute", {});
-  const hr = add("hosts/first", "hosts_clean", "execute", {}, {}, CASES.hosts_clean[4]);
+  const hr = add("hosts/first", "hosts_clean", "execute", {}, {}, hostsFile);
   add("hosts/undo-other", "hosts_clean", "undo", {}, { root: hr, target: "other.acme.test" });
+  add("again/first", "power_plan_set", "execute", { plan: SAVER }); add("again/second", "power_plan_set", "execute", { plan: SAVER }, { root: scenarios.at(-1).root });
   const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "vd-wv-")), "s.json"); fs.writeFileSync(f, JSON.stringify(scenarios));
   const p = spawnSync(PWSH, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", DRV, "-Scenarios", f], { encoding: "utf8", maxBuffer: 1e7, env: { ...process.env, DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1" } });
   assert.equal(p.status, 0, p.stderr + p.stdout);
@@ -109,18 +122,43 @@ T("P11-4 consent, approval and administrator gates", () => {
     if (d.consent) is(d.id + "/noconsent", "blocked", "consent_required");
     else if (d.approval) is(d.id + "/noconsent", "blocked", "approval_required");
     if (d.wave === "B") assert.equal(d.approval, true, d.id);
-    if (d.admin) is(d.id + "/user", "blocked", "needs_administrator");
+    if (d.admin) is(d.id + "/wronglevel", "blocked", "needs_administrator");
     if (d.consent || d.approval) assert.deepEqual(calls(d.id + "/noconsent"), [], d.id);
   }
 });
-T("P11-5 undo restores only what was saved; repairs without undo say so", () => {
-  for (const d of run().defs) { if (d.undo) is(d.id + "/undo", "undone"); else is(d.id + "/undo", "nothing_to_undo"); }
-  is("hosts/undo-other", "blocked", "saved_state_is_for_another_target");
+T("P11-5 undo puts the machine back: same settings, same file bytes; repairs without undo say so", () => {
+  const settle = (w) => { const x = structuredClone(w); delete x.fail; delete x.lockOnce; if (x.profiles) x.profiles = [x.profiles].flat().sort(); return x; };
+  for (const d of run().defs) {
+    const r = run().results[d.id + "/round"];
+    assert.equal(d.checked, d.undo, d.id + ": every undo is verified");
+    if (!d.undo) { assert.equal(r.undo.status, "nothing_to_undo", d.id); continue; }
+    assert.equal(r.undo.status, "undone", d.id + " " + JSON.stringify(r.undo));
+    assert.deepEqual(settle(r.after), settle(r.before), d.id);
+    assert.deepEqual(r.filesAfter, r.files, d.id);
+  }
+  is("hosts/undo-other", "nothing_to_undo", "no_saved_state"); /* saved state is per repair AND target */
+  assert.equal(run().results["fail/undo"].undo.status, "rollback_failed", "an undo that changes nothing is not reported as undone");
+});
+T("P11-5b hosts: only the named host is switched off, other bytes survive, later edits are kept", () => {
+  const r = run().results["hosts/round"], text = (m) => Buffer.from(m["win/System32/drivers/etc/hosts"], "base64");
+  const mid = text(r.mid).toString("latin1");
+  assert.ok(mid.includes("\n10.9.9.9 licence.acme.test #vd-add[intra.acme.test]\r"), mid); assert.ok(text(r.mid).includes(Buffer.from([0x66, 0xe9])));
+  assert.deepEqual(text(r.filesAfter), text(r.files));
+  assert.deepEqual(text(run().results["hosts/later-edit"].filesAfter), Buffer.concat([text(r.files), Buffer.from("\r\n10.0.0.3 new.acme.test")]));
+});
+T("P11-5c failures found by review do not come back", () => {
+  is("fail/export", "rolled_back"); assert.ok(!calls("fail/export").some((c) => /wlan add|wlan delete/.test(c)), "no other profile is added");
+  for (const k of ["lock/wu", "lock/browser", "lock/ost"]) is(k, "rolled_back");
+  is("winget/unreadable", "blocked"); assert.deepEqual(calls("winget/unreadable"), []);
+  is("proxy/second-alive", "blocked", "proxy_answers_check_with_it"); is("ip/silent-gateway", "blocked", "gateway_present_but_silent");
+  is("again/second", "verified"); assert.equal(run().results["queue_purge/plan"].stateDirExists, false, "a plan creates nothing");
+  for (const d of run().defs) { assert.equal(d.user, USER.has(d.id), d.id); if (d.user) is(d.id + "/wronglevel", "blocked", "run_as_the_employee_not_elevated"); }
 });
 T("P11-6 a repair that does not verify is rolled back or reported failed, never successful", () => {
   is("fail/dism", "failed"); is("fail/sfc", "failed"); is("fail/av", "failed");
   is("fail/power", "rolled_back"); is("fail/mic", "rolled_back"); is("fail/ip", "rolled_back");
   assert.ok(calls("fail/ip").includes("ip-set:192.168.9.9"), "static address restored");
+  is("fail/sfc", "failed");
   is("fail/untrusted", "blocked"); assert.match(res("fail/untrusted").reason, /state_dir_untrusted/);
 });
 T("P11-7 unknown ids, bad targets and packages outside the list are refused", () => {

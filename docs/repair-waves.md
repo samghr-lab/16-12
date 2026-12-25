@@ -5,7 +5,7 @@ Evidence: [simulated]. Nothing here is proven on Windows 10/11, a real Active Di
 | Wave | Script | Directory (simulated) | Written steps |
 |---|---|---|---|
 | done (phase 2 + DNS) | 8 | - | - |
-| A: on the device, low risk | 24 | - | 9 |
+| A: on the device, low risk | 22 | - | 11 |
 | B: on the device, higher risk | 12 | - | 19 |
 | C: needs directory, mail, files or server | - | 24 | - |
 | D: never automatic | - | - | 14 |
@@ -14,10 +14,11 @@ Total 110 actions of the decision trees. Source of truth: `lib/platform/action-r
 
 ## Waves A and B
 `agent/repair/VeloDesk-Wave.ps1 -Id <repair> [-Target x] [-Execute] [-Consent] [-Approved] [-Undo]`. Default is a read-only plan.
-Wave B and configuration changes need `-Approved`. Session-touching repairs need `-Consent`. State is saved before the change; elevated repairs keep it where only administrators can write.
+Wave B and configuration changes need `-Approved`. Session-touching repairs need `-Consent`. State is saved before the change, one slot per repair and target; elevated repairs keep it where only administrators can write. Every undo is checked. Repairs of the employee's own profile refuse an elevated run.
+Restarts are written steps only, because a scheduled restart closes applications by force.
 The script is a manual tool: no agent, service or ticket runs it. The switches record a decision, they do not authenticate anyone.
 
-Known limits: `reboot_*`, `winsock_reset`, `sfc` and `dism` have no undo. `snmp_status_disable`, `onedrive_reset`, `app_repair` (needs a recent winget) and `schedule_scan` are the ones most likely to behave differently on real Windows.
+Known limits: `winsock_reset`, `sfc` and `dism` have no undo. `ip_auto` does not save route metrics. `driver_reinstall` covers media, camera, imaging, biometric and smart-card devices only. `snmp_status_disable`, `onedrive_reset`, `app_repair` (needs a recent winget) and `schedule_scan` are the ones most likely to behave differently on real Windows.
 
 ## Wave C
 `lib/platform/directory-sim.mjs` is a fictional company in memory. `node tools/directory-demo.mjs` shows it. Privileged accounts are refused; account recovery needs identity verification; the approver is never the requester. Passing `approvedBy` is a parameter here, not an authenticated approval: a real connector must take it from the platform's approval flow. It is not connected to tickets yet.
