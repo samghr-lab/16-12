@@ -1,9 +1,33 @@
 /* Parts of a ticket shared by the technician and employee pages. Data is only ever set as text (images come back as base64 from the desk and are shown as data: URLs). */
-import { api, say, t, el, when } from "/app/common.js";
+import { api, say, t, el, when, curLang } from "/app/common.js";
 
 export const stateLabel = (s) => t("st_" + s);
 export const catLabel = (c) => t("cat_" + c);
 export const call = (id, action, body) => api("/api/desk/tickets/" + id + "/" + action, { method: "POST", body });
+
+/* staff only: the repair card linked to the ticket's leaf. Information only: there is no run button. */
+export function repairBox(card) {
+  if (!card) return [];
+  const L = (x) => x[curLang()] || x.ar;
+  const row = (k, v) => el("p", {}, el("strong", { textContent: t(k) + ": " }), v);
+  return [el("h2", { textContent: t("repair_card") }), el("div", { className: "msg bot" }, el("strong", { textContent: L(card.title) + " · " + card.risk }),
+    row("rc_condition", L(card.condition)), row("rc_verify", L(card.verification)), row("rc_rollback", L(card.rollback)), row("rc_stop", L(card.stop)),
+    el("small", { textContent: t("rc_simulated") + " · agent/repair: -Id " + card.id }))];
+}
+
+/* shown only when the server runs in LAB mode (it sends k.lab to staff) */
+export function labBox(k, { done }) {
+  if (!k.lab) return [];
+  const rows = k.lab.runs.map((r) => el("p", { textContent: when(r.at) + " · " + r.repair + " · " + r.status + (r.reason ? " (" + r.reason + ")" : "") + (r.evidence ? " · " + r.evidence : "") }));
+  const out = el("p"), head = el("h2", { textContent: t("lab_title") });
+  if (!k.lab.canRun || !["ESCALATED_L2", "IN_PROGRESS_L2"].includes(k.state)) return rows.length ? [head, ...rows] : [];
+  const pick = el("select", {}, ...k.lab.repairs.map((id) => el("option", { value: id, textContent: id }))); if (k.repair) pick.value = k.repair.id;
+  const consent = el("input", { type: "checkbox" }); consent.style.width = "auto";
+  const run = el("button", { type: "button", textContent: t("lab_run"), on: { click: async () => {
+    const r = await call(k.id, "lab-run", { repair: pick.value, consent: consent.checked });
+    if (!r.ok) return say(out, r); done(); } } });
+  return [head, ...rows, pick, el("label", {}, consent, " " + t("lab_consent")), run, el("button", { type: "button", className: "alt", textContent: t("lab_refresh"), on: { click: done } }), out];
+}
 
 export function dialogBox(k) {
   if (!k.dialog || !k.dialog.length) return [];

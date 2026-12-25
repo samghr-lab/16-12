@@ -1,0 +1,54 @@
+# Phase 2 repair engine on windows-2025 with Windows PowerShell 5.1. No secrets, no deployment.
+# Step 1: SIMULATION (every system cmdlet is a fake). Step 2: PLAN mode with the real cmdlets: read-only probes, nothing is changed.
+# The hosted runner is Windows Server: this is NOT evidence that any repair works on Windows 10/11.
+name: p2-repair
+on:
+  workflow_dispatch:
+  push:
+    branches: [m1/**]
+    paths: ["agent/repair/**", "tools/journey.mjs", "tools/lab-runner.mjs", "lib/platform/lab-repair.mjs", "lib/platform/app.mjs", "lib/platform/desk-http.mjs", "tests/p10-lab.test.mjs", "lib/platform/repair-cards.mjs", "lib/platform/desk-collab.mjs", "tests/p9-repair.test.mjs", ".github/workflows/p2-repair.yml"]
+permissions:
+  contents: read
+jobs:
+  simulate:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install (lockfile, no lifecycle scripts)
+        shell: powershell
+        run: npm ci --ignore-scripts
+      - name: Simulation under Windows PowerShell 5.1
+        shell: powershell
+        env:
+          VELODESK_REQUIRE_PWSH: "1"
+        run: |
+          $env:VELODESK_PS_EXE = (Get-Command powershell.exe).Source
+          node --test --test-timeout=240000 tests/p9-repair.test.mjs tests/p10-lab.test.mjs
+      - name: Plan mode with real probes (read-only)
+        shell: powershell
+        run: |
+          $lines = @(powershell -NoProfile -ExecutionPolicy Bypass -File agent/repair/VeloDesk-Repair.ps1 -Id all)
+          $lines
+          if ($lines.Count -ne 6) { throw "expected 6 results, got $($lines.Count)" }
+          foreach ($l in $lines) { $r = $l | ConvertFrom-Json; if ($r.mode -ne 'plan' -or @('planned','blocked','not_needed','no_effect') -notcontains $r.status -or $r.reason -eq 'probe_or_action_error') { throw "unexpected result: $l" } }
+      - name: Whole journey; the audio repair is REAL on this throw-away runner (Windows Server, Node plays the device agent)
+        timeout-minutes: 10
+        shell: powershell
+        run: |
+          $env:VELODESK_PS_EXE = (Get-Command powershell.exe).Source
+          Stop-Service -Name Audiosrv -Force
+          "Audiosrv before: $((Get-Service Audiosrv).Status)"
+          node tools/journey.mjs --real=audio
+          $code = $LASTEXITCODE
+          $after = (Get-Service Audiosrv).Status
+          "Audiosrv after: $after"
+          if ($code -ne 0) { exit $code }
+          if ($after -ne 'Running') { throw "the real repair did not start the service" }
