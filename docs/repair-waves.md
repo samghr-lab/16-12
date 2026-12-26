@@ -18,7 +18,7 @@ Wave B and configuration changes need `-Approved`. Session-touching repairs need
 Restarts are written steps only, because a scheduled restart closes applications by force.
 The script is a manual tool: no agent, service or ticket runs it. The switches record a decision, they do not authenticate anyone.
 
-Known limits: `winsock_reset`, `sfc` and `dism` have no undo. `ip_auto` does not save route metrics. `driver_reinstall` covers media, camera, imaging, biometric and smart-card devices only. `snmp_status_disable`, `onedrive_reset`, `app_repair` (needs a recent winget) and `schedule_scan` are the ones most likely to behave differently on real Windows.
+Known limits: only the repairs that declare an undo have one (see the script); only the latest run per repair and target can be undone. `ip_auto` does not save route metrics. `driver_reinstall` covers media, camera, imaging, biometric and smart-card devices only. `snmp_status_disable`, `onedrive_reset`, `app_repair` (needs a recent winget) and `schedule_scan` are the ones most likely to behave differently on real Windows.
 
 ## Wave C
 `lib/platform/directory-sim.mjs` is a fictional company in memory. `node tools/directory-demo.mjs` shows it. Privileged accounts are refused; account recovery needs identity verification; the approver is never the requester. Passing `approvedBy` is a parameter here, not an authenticated approval: a real connector must take it from the platform's approval flow. It is not connected to tickets yet.

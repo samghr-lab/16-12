@@ -95,6 +95,16 @@ function run() {
   const hr = add("hosts/first", "hosts_clean", "execute", {}, {}, hostsFile);
   add("hosts/undo-other", "hosts_clean", "undo", {}, { root: hr, target: "other.acme.test" });
   add("again/first", "power_plan_set", "execute", { plan: SAVER }); add("again/second", "power_plan_set", "execute", { plan: SAVER }, { root: scenarios.at(-1).root });
+  const ip = { ...CASES.ip_auto[1], renewWorks: false };
+  add("ip/unreachable", "ip_auto", "execute", { ...CASES.ip_auto[1], neighbor: "Unreachable" });
+  add("ip/retry", "ip_auto", "roundtrip", { ...ip, dnsFailOnce: true });
+  add("ip/dns-ignored", "ip_auto", "execute", { ...ip, dnsIgnore: true });
+  add("gone/browser", "browser_clean", "roundtrip", { processes: [] }, { drop: "Cache.vdbak-*" }, CASES.browser_clean[4]);
+  add("gone/ost", "ost_rebuild", "roundtrip", { processes: [] }, { drop: "user.ost.vdbak-*" }, CASES.ost_rebuild[4]);
+  add("gone/queue", "queue_purge", "roundtrip", CASES.queue_purge[1], { drop: "00001.SPL" }, CASES.queue_purge[4]);
+  add("gone/printer", "default_printer_set", "roundtrip", { printers: [{ name: "Office", port: "x", default: false }] });
+  add("proxy/only-second", "proxy_off", "execute", { tcpPorts: [443], reg: { [IE + "|ProxyEnable"]: 1, [IE + "|ProxyServer"]: "http=10.1.1.1:80;https=10.1.1.2:443" } });
+  for (const [name, device] of [["net", { status: "Error", class: "Net" }], ["unknown", { status: "Unknown", class: "Camera" }], ["disabled", { status: "Error", class: "Camera", problem: 22 }]]) add("drv/" + name, "driver_reinstall", "execute", { device });
   const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "vd-wv-")), "s.json"); fs.writeFileSync(f, JSON.stringify(scenarios));
   const p = spawnSync(PWSH, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", DRV, "-Scenarios", f], { encoding: "utf8", maxBuffer: 1e7, env: { ...process.env, DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1" } });
   assert.ifError(p.error); /* a huge output means objects with hidden properties leaked into the JSON */
@@ -154,6 +164,16 @@ T("P11-5c failures found by review do not come back", () => {
   is("proxy/second-alive", "blocked", "proxy_answers_check_with_it"); is("ip/silent-gateway", "blocked", "gateway_present_but_silent");
   is("again/second", "verified"); assert.equal(run().results["queue_purge/plan"].stateDirExists, false, "a plan creates nothing");
   for (const d of run().defs) { assert.equal(d.user, USER.has(d.id), d.id); if (d.user) is(d.id + "/wronglevel", "blocked", "run_as_the_employee_not_elevated"); }
+});
+T("P11-5d second review: dead gateway, retried undo, missing backups, device limits", () => {
+  is("ip/unreachable", "verified");
+  const r = run().results["ip/retry"];
+  assert.equal(r.result.status, "rollback_failed"); assert.equal(r.undo.status, "undone"); assert.deepEqual([r.after.nic.ip, r.after.nic.gateway, [r.after.nic.dns].flat()], [r.before.nic.ip, r.before.nic.gateway, [r.before.nic.dns].flat()]);
+  is("ip/dns-ignored", "rollback_failed");
+  for (const k of ["gone/browser", "gone/ost", "gone/queue", "gone/printer"]) assert.deepEqual([run().results[k].undo.status, run().results[k].undo.reason], ["rollback_failed", "nothing_left_to_restore_from"], k);
+  is("proxy/only-second", "blocked", "proxy_answers_check_with_it");
+  is("drv/net", "blocked", "device_class_not_allowed"); is("drv/unknown", "blocked", "device_state_unclear"); is("drv/disabled", "blocked", "device_disabled_on_purpose_use_driver_enable");
+  is("driver_reinstall/noconsent", "blocked", "consent_required"); is("driver_enable/noconsent", "blocked", "approval_required");
 });
 T("P11-6 a repair that does not verify is rolled back or reported failed, never successful", () => {
   is("fail/dism", "failed"); is("fail/sfc", "failed"); is("fail/av", "failed");
