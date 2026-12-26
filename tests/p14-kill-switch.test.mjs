@@ -115,13 +115,13 @@ test("P14-6 the lab queue obeys the switch, and the real composition wires it", 
 test("P14-6b a ticket waiting for an automatic run that is stopped is escalated to a technician", async () => {
   const w = await world(), strict = async (e) => w.chain.append(e), runStart = createRunStart({ store: w.store, authority: w.authority, devices: w.devices, auditStrict: strict, audit: w.chain.sink, now: w.now });
   const c = composeRepairs({ store: w.store, trees: {}, now: w.now, orderDeps: { store: w.store, devices: w.devices, runStart, authority: w.authority, signer: { kid: "x1", privateKeyPem: EXEC.privateKeyPem }, auditStrict: strict, limiter: createLimiter({ store: w.store, now: w.now }), persons: w.persons } });
-  const desk = c.deskFor(T), t = await desk.openRaw({ description: "dns", requester: { personId: w.P.emp }, openedBy: w.P.emp });
+  const desk = c.deskFor(T), t = await desk.openRaw({ description: "names do not resolve", requester: { personId: w.P.emp }, openedBy: w.P.emp });
   /* the real automatic gate is closed for this repair, so the waiting order and the ticket state are written by hand */
   await c.killSwitch.set({ action: "stop", scope: "platform", by: w.P.lead1, byOwner: true });
   const s = scopedStore(w.store, T), runId = newRunId(), dev = (await w.devices.getActive(w.deviceId)).device;
   await s.putIfNew("ord/" + runId, { runId, tenantId: T, deviceId: w.deviceId, fixId: "dns", ticketNo: t.ticketId, category: "automatic", state: "queued", createdAt: w.now(), expiresAt: w.now() + 60_000, deliveries: 0 });
   await s.putIfNew("ordq/" + w.deviceId + "/" + runId, { runId });
-  const key = "desk/t/" + String(t.ticketId).padStart(9, "0"), e = await s.get(key); await s.putIfMatch(key, { ...e.value, state: "AUTO_REMEDIATING" }, e.etag);
+  assert.equal(t.ok, true, JSON.stringify(t)); const key = "desk/t/" + String(t.ticketId).padStart(9, "0"), e = await s.get(key); assert.ok(e, JSON.stringify([key, (await s.list("desk/")).map((x) => x.key)])); await s.putIfMatch(key, { ...e.value, state: "AUTO_REMEDIATING" }, e.etag);
   assert.equal((await c.orders.claim({ device: dev })).order, null);
   assert.equal((await desk.get(t.ticketId)).record.state, "ESCALATED_L2");
 });
