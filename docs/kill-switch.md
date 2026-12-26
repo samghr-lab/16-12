@@ -10,7 +10,7 @@ Page `/app/stop`, API `/api/killswitch`, code `lib/platform/kill-switch.mjs`. Ev
 
 Enforced on the server where a device order is created and where it is delivered, and on the lab queue. Unreadable state counts as stopped. A stop works even if the audit log is down (the event goes to the best-effort sink); a release does not.
 
-After release, work that was waiting when the switch was pulled never runs. It is not retried: the order ends as `failed_to_start` / `kill_switch` and reconciliation hands the ticket to a technician.
+After release, work that was waiting when the switch was pulled never runs. It is not retried: the order ends as `failed_to_start` / `kill_switch` when the device next asks for work, and a ticket waiting on an automatic run is escalated to a technician at that moment. If the device never asks, the ticket is not moved: the app does not run the reconciliation scheduler.
 
 ## What it does not cover
 
