@@ -5,6 +5,11 @@ export const stateLabel = (s) => t("st_" + s);
 export const catLabel = (c) => t("cat_" + c);
 export const call = (id, action, body) => api("/api/desk/tickets/" + id + "/" + action, { method: "POST", body });
 
+/* staff only: one line per action of the leaf. Written steps are Arabic for now. Information only. */
+export function routesBox(routes) {
+  if (!routes || !routes.length) return [];
+  return [el("h2", { textContent: t("routes_title") }), ...routes.map((r) => el("div", { className: "msg bot" }, el("strong", { textContent: r.action + " · " + t("rk_" + r.kind) }), el("p", { textContent: r.kind === "guided" ? r.impl : "" })))];
+}
 /* staff only: the repair card linked to the ticket's leaf. Information only: there is no run button. */
 export function repairBox(card) {
   if (!card) return [];
