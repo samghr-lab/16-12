@@ -102,6 +102,7 @@ function run() {
   add("gone/browser", "browser_clean", "roundtrip", { processes: [] }, { drop: "Cache.vdbak-*" }, CASES.browser_clean[4]);
   add("gone/ost", "ost_rebuild", "roundtrip", { processes: [] }, { drop: "user.ost.vdbak-*" }, CASES.ost_rebuild[4]);
   add("gone/queue", "queue_purge", "roundtrip", CASES.queue_purge[1], { drop: "00001.SPL" }, CASES.queue_purge[4]);
+  add("gone/queue-part", "queue_purge", "roundtrip", CASES.queue_purge[1], { drop: "00002.SPL" }, (root) => { file("win/System32/spool/PRINTERS/00001.SPL")(root); file("win/System32/spool/PRINTERS/00002.SPL")(root); });
   add("gone/printer", "default_printer_set", "roundtrip", { printers: [{ name: "Office", port: "x", default: false }] });
   add("proxy/only-second", "proxy_off", "execute", { tcpPorts: [443], reg: { [IE + "|ProxyEnable"]: 1, [IE + "|ProxyServer"]: "http=10.1.1.1:80;https=10.1.1.2:443" } });
   for (const [name, device] of [["net", { status: "Error", class: "Net" }], ["unknown", { status: "Unknown", class: "Camera" }], ["disabled", { status: "Error", class: "Camera", problem: 22 }]]) add("drv/" + name, "driver_reinstall", "execute", { device });
@@ -170,7 +171,7 @@ T("P11-5d second review: dead gateway, retried undo, missing backups, device lim
   const r = run().results["ip/retry"];
   assert.equal(r.result.status, "rollback_failed"); assert.equal(r.undo.status, "undone"); assert.deepEqual([r.after.nic.ip, r.after.nic.gateway, [r.after.nic.dns].flat()], [r.before.nic.ip, r.before.nic.gateway, [r.before.nic.dns].flat()]);
   is("ip/dns-ignored", "rollback_failed");
-  for (const k of ["gone/browser", "gone/ost", "gone/queue", "gone/printer"]) assert.deepEqual([run().results[k].undo.status, run().results[k].undo.reason], ["rollback_failed", "nothing_left_to_restore_from"], k);
+  for (const k of ["gone/browser", "gone/ost", "gone/queue", "gone/queue-part", "gone/printer"]) assert.deepEqual([run().results[k].undo.status, run().results[k].undo.reason], ["rollback_failed", "nothing_left_to_restore_from"], k);
   is("proxy/only-second", "blocked", "proxy_answers_check_with_it");
   is("drv/net", "blocked", "device_class_not_allowed"); is("drv/unknown", "blocked", "device_state_unclear"); is("drv/disabled", "blocked", "device_disabled_on_purpose_use_driver_enable");
   is("driver_reinstall/noconsent", "blocked", "consent_required"); is("driver_enable/noconsent", "blocked", "approval_required");

@@ -27,3 +27,7 @@ Known limits: only the repairs that declare an undo have one (see the script); o
 1. Each script repair on a Windows 10/11 test device, healthy and broken.
 2. A real AD connector and Entra consent for wave C.
 3. A signed agent and the approval flow binding the approval to the exact repair and target.
+
+## Real execution on a CI runner
+
+The `real-lab` job (`agent/repair/tests/Real-Lab.ps1`) breaks a throw-away windows-2025 runner, repairs it, checks the system itself and undoes the repair, with no fakes. Passing there covers: `hosts_clean`, `service_restart:wuauserv`, `service_restart:WlanSvc`, `power_plan_set`, `queue_purge`, `wu_reset`, `schedule_scan`, and as a standard user `privacy_permission_grant`, `proxy_off`, `startup_disable`, `addin_disable`, `browser_clean`, `ost_rebuild`, `credentials_clear` (no undo). The other 20 are not run there. It is Windows Server, with seeded faults and no Office, Edge profile or printer in use: it is not evidence for Windows 10/11.
