@@ -25,7 +25,7 @@ function Test-VdStateTrusted([string]$Dir){ $o=(Get-Acl -LiteralPath $Dir).GetOw
 function Get-VdStateDir([bool]$Admin){
  if($script:VdStateDir){ $d=$script:VdStateDir } elseif($Admin){ $d=Join-Path $env:ProgramData 'VeloDesk-repair-state' } else { $d=Join-Path $env:LOCALAPPDATA 'VeloDesk/repair-state' }
  if(-not (Test-Path -LiteralPath $d)){ New-Item -ItemType Directory -Path $d -Force | Out-Null
-  if($Admin -and -not $script:VdStateDir){ icacls $d /setowner '*S-1-5-32-544' | Out-Null; if($LASTEXITCODE -ne 0){ throw 'state_dir_acl_failed' }; icacls $d /inheritance:r /grant '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' | Out-Null; if($LASTEXITCODE -ne 0){ throw 'state_dir_acl_failed' } } }
+  if($Admin -and -not $script:VdStateDir){ try{ icacls $d /setowner '*S-1-5-32-544' | Out-Null; if($LASTEXITCODE -ne 0){ throw 'state_dir_acl_failed' }; icacls $d /inheritance:r /grant '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-18:(OI)(CI)F' | Out-Null; if($LASTEXITCODE -ne 0){ throw 'state_dir_acl_failed' } }catch{ Microsoft.PowerShell.Management\Remove-Item -LiteralPath $d -Force -ErrorAction SilentlyContinue; throw } } }
  if($Admin -and -not (Test-VdStateTrusted $d)){ throw 'state_dir_untrusted' }
  return $d }
 function Get-VdStatePath([string]$RepairId,[bool]$Admin,[string]$On=''){ $key=$RepairId; if($On){ $h=[Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($On)); $key+='-'+([BitConverter]::ToString($h) -replace '-','').Substring(0,12) }; return Join-Path (Get-VdStateDir $Admin) (($key -replace '[^A-Za-z0-9_\-]','_')+'.json') }
@@ -78,21 +78,24 @@ Add-VdRepair 'proxy_off' @{wave='A';user=$true;consent=$true;approval=$true;ok='
  undone={ param($t,$s) return ((Get-VdReg $s.path 'ProxyEnable') -eq 1) } }
 
 # changes static addressing: technician approval, one adapter, never on a server or while the gateway answers
-function Test-VdStaticAs([string]$If,$S){ $i=Get-NetIPInterface -InterfaceAlias $If -AddressFamily IPv4 -ErrorAction Stop; if([string]$i.Dhcp -eq 'Enabled'){ return $false }; return (@(Get-NetIPAddress -InterfaceAlias $If -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object{ [string]$_.IPAddress -eq [string]$S.ip }).Count -eq 1) }
+function Test-VdStaticAs([string]$If,$S){ $i=Get-NetIPInterface -InterfaceAlias $If -AddressFamily IPv4 -ErrorAction Stop; if([string]$i.Dhcp -eq 'Enabled'){ return $false }; if(@(Get-NetIPAddress -InterfaceAlias $If -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object{ [string]$_.IPAddress -eq [string]$S.ip }).Count -ne 1){ return $false }
+ if($S.gateway -and @(Get-NetRoute -InterfaceAlias $If -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Where-Object{ [string]$_.NextHop -eq [string]$S.gateway }).Count -lt 1){ return $false }
+ if(@($S.dns).Count -gt 0){ $now=@((Get-DnsClientServerAddress -InterfaceAlias $If -AddressFamily IPv4 -ErrorAction Stop).ServerAddresses); if(($now -join ',') -ne (@($S.dns) -join ',')){ return $false } }
+ return $true }
 Add-VdRepair 'ip_auto' @{wave='A';admin=$true;approval=$true;target=$VdName;ok='verified'
  probe={ param($t) $os=Get-CimInstance -ClassName Win32_OperatingSystem -ErrorAction Stop; if([int]$os.ProductType -ne 1){ return Block 'not_a_workstation' }
   $if=Get-NetIPInterface -InterfaceAlias $t -AddressFamily IPv4 -ErrorAction Stop; if([string]$if.Dhcp -eq 'Enabled'){ return Fine 'already_automatic' }
   $ip=@(Get-NetIPAddress -InterfaceAlias $t -AddressFamily IPv4 -ErrorAction Stop); if($ip.Count -ne 1){ return Block 'several_addresses' }
   $gw=@(Get-NetRoute -InterfaceAlias $t -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue)
   $hop=''; if($gw.Count -gt 0){ $hop=[string]$gw[0].NextHop; if(Test-Connection -ComputerName $hop -Count 2 -Quiet){ return Block 'gateway_answers_address_in_use' }
-   if(@(Get-NetNeighbor -IPAddress $hop -ErrorAction SilentlyContinue | Where-Object{ [string]$_.State -match 'Reachable|Stale|Delay|Probe|Permanent' }).Count -gt 0){ return Block 'gateway_present_but_silent' } }
+   if(@(Get-NetNeighbor -IPAddress $hop -ErrorAction SilentlyContinue | Where-Object{ [string]$_.State -match '^(Reachable|Stale|Delay|Probe|Permanent)$' }).Count -gt 0){ return Block 'gateway_present_but_silent' } }
   if($gw.Count -gt 1){ return Block 'several_gateways' }
   $dns=@((Get-DnsClientServerAddress -InterfaceAlias $t -AddressFamily IPv4 -ErrorAction Stop).ServerAddresses)
   return Need @{ip=[string]$ip[0].IPAddress;prefix=[int]$ip[0].PrefixLength;gateway=$hop;dns=$dns} }
  apply={ param($t,$s) Set-NetIPInterface -InterfaceAlias $t -AddressFamily IPv4 -Dhcp Enabled -ErrorAction Stop; if($s.gateway){ Remove-NetRoute -InterfaceAlias $t -DestinationPrefix '0.0.0.0/0' -Confirm:$false -ErrorAction SilentlyContinue }; Set-DnsClientServerAddress -InterfaceAlias $t -ResetServerAddresses -ErrorAction Stop; ipconfig /renew $t | Out-Null }
  verify={ param($t,$s) for($i=0;$i -lt 6;$i++){ Start-Sleep -Seconds 5; $ip=@(Get-NetIPAddress -InterfaceAlias $t -AddressFamily IPv4 -ErrorAction SilentlyContinue); $gw=@(Get-NetRoute -InterfaceAlias $t -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue); if($ip.Count -ge 1 -and [string]$ip[0].IPAddress -notlike '169.254.*' -and $gw.Count -ge 1){ return $true } }; return $false }
  undo={ param($t,$s) if(Test-VdStaticAs $t $s){ return }
-  Set-NetIPInterface -InterfaceAlias $t -AddressFamily IPv4 -Dhcp Disabled -ErrorAction Stop; Remove-NetRoute -InterfaceAlias $t -DestinationPrefix '0.0.0.0/0' -Confirm:$false -ErrorAction SilentlyContinue
+  Set-NetIPInterface -InterfaceAlias $t -AddressFamily IPv4 -Dhcp Disabled -ErrorAction Stop; Remove-NetRoute -InterfaceAlias $t -DestinationPrefix '0.0.0.0/0' -Confirm:$false -ErrorAction SilentlyContinue; Remove-NetIPAddress -InterfaceAlias $t -AddressFamily IPv4 -Confirm:$false -ErrorAction SilentlyContinue
   $a=@{InterfaceAlias=$t;IPAddress=[string]$s.ip;PrefixLength=[int]$s.prefix}; if($s.gateway){ $a['DefaultGateway']=[string]$s.gateway }; New-NetIPAddress @a -ErrorAction Stop | Out-Null; if(@($s.dns).Count -gt 0){ Set-DnsClientServerAddress -InterfaceAlias $t -ServerAddresses @($s.dns) -ErrorAction Stop } }
  undone={ param($t,$s) return (Test-VdStaticAs $t $s) } }
 
@@ -118,6 +121,7 @@ Add-VdRepair 'hosts_clean' @{wave='A';admin=$true;approval=$true;target=$VdHostN
  probe={ param($t) if(-not (Test-VdHostListed $t)){ return Fine 'host_not_listed' }; return Need @{} }
  apply={ param($t,$s) Disable-VdHost $t }
  verify={ param($t,$s) return (-not (Test-VdHostListed $t)) }
+ has={ param($t,$s) return (Read-VdHosts).Contains('#vd-off['+$t+']') }
  undo={ param($t,$s) Restore-VdHost $t }
  undone={ param($t,$s) return (-not (Read-VdHosts).Contains('#vd-off['+$t+']')) } }
 
@@ -132,7 +136,7 @@ Add-VdRepair 'wifi_profile_forget' @{wave='A';admin=$true;consent=$true;target=$
 
 # problem code 22 = the device was disabled. Other codes are driver faults and are not "enabled" away
 function Get-VdProblem([string]$InstanceId){ return [int](Get-PnpDeviceProperty -InstanceId $InstanceId -KeyName 'DEVPKEY_Device_ProblemCode' -ErrorAction Stop).Data }
-Add-VdRepair 'driver_enable' @{wave='A';admin=$true;target=$VdDevice;ok='verified'
+Add-VdRepair 'driver_enable' @{wave='A';admin=$true;approval=$true;target=$VdDevice;ok='verified'
  probe={ param($t) $d=Get-PnpDevice -InstanceId $t -ErrorAction Stop; if([string]$d.Status -eq 'OK'){ return Fine 'device_ok' }; if((Get-VdProblem $t) -ne 22){ return Block 'not_disabled_other_fault' }; return Need @{id=$t} }
  apply={ param($t,$s) Enable-PnpDevice -InstanceId $t -Confirm:$false -ErrorAction Stop }
  verify={ param($t,$s) Start-Sleep -Seconds 3; return ([string](Get-PnpDevice -InstanceId $t).Status -eq 'OK') }
@@ -161,6 +165,7 @@ Add-VdRepair 'default_printer_set' @{wave='A';user=$true;consent=$true;target=$V
  probe={ param($t) $all=Get-VdPrinters; $p=@($all | Where-Object{ $_.Name -eq $t }); if($p.Count -ne 1){ return Block 'no_such_printer' }; if($p[0].Default){ return Fine 'already_default' }; $old=@($all | Where-Object{ $_.Default }); $name=''; if($old.Count -gt 0){ $name=[string]$old[0].Name }; return Need @{previous=$name} }
  apply={ param($t,$s) $p=@((Get-VdPrinters) | Where-Object{ $_.Name -eq $t })[0]; Invoke-CimMethod -InputObject $p -MethodName SetDefaultPrinter -ErrorAction Stop | Out-Null }
  verify={ param($t,$s) return (@((Get-VdPrinters) | Where-Object{ $_.Name -eq $t -and $_.Default }).Count -eq 1) }
+ has={ param($t,$s) return [bool]$s.previous }
  undo={ param($t,$s) if($s.previous){ $p=@((Get-VdPrinters) | Where-Object{ $_.Name -eq $s.previous })[0]; Invoke-CimMethod -InputObject $p -MethodName SetDefaultPrinter -ErrorAction Stop | Out-Null } }
  undone={ param($t,$s) return (-not $s.previous -or @((Get-VdPrinters) | Where-Object{ $_.Name -eq $s.previous -and $_.Default }).Count -eq 1) } }
 
@@ -226,6 +231,7 @@ Add-VdRepair 'browser_clean' @{wave='A';user=$true;consent=$true;target='^(chrom
  probe={ param($t) $c=Get-VdBrowserCache $t; if(-not (Test-Path -LiteralPath $c)){ return Fine 'no_cache_folder' }; if((Get-VdBrowserProc $t).Count -gt 0){ return Block 'close_the_browser_first' }; return Need @{path=$c;backup=($c+'.vdbak-'+(Get-Date -Format 'yyyyMMddHHmmss'))} }
  apply={ param($t,$s) Rename-Item -LiteralPath $s.path -NewName (Split-Path -Leaf $s.backup) -ErrorAction Stop }
  verify={ param($t,$s) return ((Test-Path -LiteralPath $s.backup) -and -not (Test-Path -LiteralPath $s.path)) }
+ has={ param($t,$s) return (Test-Path -LiteralPath $s.backup) }
  undo={ param($t,$s) Restore-VdRenamed $s.path $s.backup }
  undone={ param($t,$s) return (Test-VdRestored $s.path $s.backup) } }
 
@@ -260,6 +266,7 @@ Add-VdRepair 'wu_reset' @{wave='B';admin=$true;ok='needs_user_confirmation'
  probe={ param($t) $d=Get-VdSd; if(-not (Test-Path -LiteralPath $d)){ return Block 'update_folder_missing' }; return Need @{path=$d;backup=($d+'.vdbak-'+(Get-Date -Format 'yyyyMMddHHmmss'))} }
  apply={ param($t,$s) Restart-VdUpdate { Rename-Item -LiteralPath $s.path -NewName (Split-Path -Leaf $s.backup) -ErrorAction Stop } }
  verify={ param($t,$s) return ((Test-Path -LiteralPath $s.backup) -and (Get-VdSvc 'wuauserv').status -eq 'Running') }
+ has={ param($t,$s) return (Test-Path -LiteralPath $s.backup) }
  undo={ param($t,$s) Restart-VdUpdate { Restore-VdRenamed $s.path $s.backup } }
  undone={ param($t,$s) return (Test-VdRestored $s.path $s.backup) } }
 
@@ -278,6 +285,7 @@ Add-VdRepair 'queue_purge' @{wave='B';admin=$true;ok='needs_user_confirmation'
  probe={ param($t) $f=@(Get-ChildItem -LiteralPath (Get-VdSpool) -File -Force -ErrorAction Stop); if($f.Count -eq 0){ return Fine 'queue_empty' }; $shared=@(Get-CimInstance -ClassName Win32_Share -ErrorAction Stop | Where-Object{ [int64]$_.Type -eq 1 }); if($shared.Count -gt 0){ return Block 'shares_printers' }; return Need @{folder=('spool-'+[guid]::NewGuid().ToString('N'));files=$f.Count} }
  apply={ param($t,$s) $backup=Join-Path (Get-VdStateDir $true) $s.folder; New-Item -ItemType Directory -Path $backup -Force | Out-Null; Stop-Service -Name Spooler -Force -ErrorAction Stop; try{ foreach($x in @(Get-ChildItem -LiteralPath (Get-VdSpool) -File -Force)){ Move-Item -LiteralPath $x.FullName -Destination $backup -ErrorAction Stop } } finally{ Start-Service -Name Spooler -ErrorAction Stop } }
  verify={ param($t,$s) return (@(Get-ChildItem -LiteralPath (Get-VdSpool) -File -Force).Count -eq 0 -and (Test-VdStays 'Spooler')) }
+ has={ param($t,$s) return (@(Get-ChildItem -LiteralPath (Join-Path (Get-VdStateDir $true) $s.folder) -File -Force -ErrorAction SilentlyContinue).Count -gt 0 -or (Get-VdSvc 'Spooler').status -ne 'Running') }
  undo={ param($t,$s) Stop-Service -Name Spooler -Force -ErrorAction Stop; try{ foreach($x in @(Get-ChildItem -LiteralPath (Join-Path (Get-VdStateDir $true) $s.folder) -File -Force -ErrorAction SilentlyContinue)){ Move-Item -LiteralPath $x.FullName -Destination (Get-VdSpool) -ErrorAction Stop } } finally{ Start-Service -Name Spooler -ErrorAction Stop } }
  undone={ param($t,$s) return (@(Get-ChildItem -LiteralPath (Join-Path (Get-VdStateDir $true) $s.folder) -File -Force -ErrorAction SilentlyContinue).Count -eq 0 -and (Get-VdSvc 'Spooler').status -eq 'Running') } }
 
@@ -293,6 +301,7 @@ Add-VdRepair 'ost_rebuild' @{wave='B';user=$true;consent=$true;target=$VdName;ok
  probe={ param($t) if($t -notlike '*.ost'){ return Block 'only_ost_files' }; $f=Join-Path $env:LOCALAPPDATA ('Microsoft\Outlook\'+$t); if(-not (Test-Path -LiteralPath $f)){ return Fine 'no_such_ost' }; if(@(Get-Process -Name OUTLOOK -ErrorAction SilentlyContinue).Count -gt 0){ return Block 'close_outlook_first' }; return Need @{path=$f;backup=($f+'.vdbak-'+(Get-Date -Format 'yyyyMMddHHmmss'))} }
  apply={ param($t,$s) Rename-Item -LiteralPath $s.path -NewName (Split-Path -Leaf $s.backup) -ErrorAction Stop }
  verify={ param($t,$s) return ((Test-Path -LiteralPath $s.backup) -and -not (Test-Path -LiteralPath $s.path)) }
+ has={ param($t,$s) return (Test-Path -LiteralPath $s.backup) }
  undo={ param($t,$s) Restore-VdRenamed $s.path $s.backup }
  undone={ param($t,$s) return (Test-VdRestored $s.path $s.backup) } }
 
@@ -303,7 +312,7 @@ Add-VdRepair 'adware_clean' @{wave='B';admin=$true;ok='verified'
  verify={ param($t,$s) return (@(Get-MpThreat -ErrorAction Stop | Where-Object{ $_.IsActive }).Count -eq 0) } }
 
 Add-VdRepair 'driver_reinstall' @{wave='B';admin=$true;consent=$true;target=$VdDevice;ok='needs_user_confirmation'
- probe={ param($t) $d=Get-PnpDevice -InstanceId $t -ErrorAction Stop; if([string]$d.Status -eq 'OK'){ return Fine 'device_ok' }; if([string]$d.Status -ne 'Error'){ return Block 'device_state_unclear' }; if([string]$d.Class -notin 'MEDIA','Camera','Image','Biometric','SmartCardReader'){ return Block 'device_class_not_allowed' }; return Need @{} }
+ probe={ param($t) $d=Get-PnpDevice -InstanceId $t -ErrorAction Stop; if([string]$d.Status -eq 'OK'){ return Fine 'device_ok' }; if([string]$d.Status -ne 'Error'){ return Block 'device_state_unclear' }; if([string]$d.Class -notin 'MEDIA','Camera','Image','Biometric','SmartCardReader'){ return Block 'device_class_not_allowed' }; if((Get-VdProblem $t) -eq 22){ return Block 'device_disabled_on_purpose_use_driver_enable' }; return Need @{} }
  apply={ param($t,$s) pnputil /remove-device $t | Out-Null; if(-not (Test-VdExit)){ throw 'remove_failed' }; pnputil /scan-devices | Out-Null }
  verify={ param($t,$s) Start-Sleep -Seconds 5; return ([string](Get-PnpDevice -InstanceId $t -ErrorAction Stop).Status -eq 'OK') } }
 
@@ -342,6 +351,7 @@ function Invoke-VdFlow([string]$RepairId,$d,[string]$Mode,[string]$On,[bool]$Has
    if(-not $d.undo){ return New-VdResult 'nothing_to_undo' 'this_repair_has_no_undo' }
    $f=Get-VdStatePath $RepairId $admin $On; if(-not (Test-Path -LiteralPath $f)){ return New-VdResult 'nothing_to_undo' 'no_saved_state' }
    $saved=Get-Content -Raw -LiteralPath $f | ConvertFrom-Json; if([string]$saved.target -cne $On){ return New-VdResult 'blocked' 'saved_state_is_for_another_target' }
+   if($d.has -and -not (& $d.has $On $saved.state)){ return New-VdResult 'rollback_failed' 'nothing_left_to_restore_from' }
    & $d.undo $On $saved.state; if(-not (& $d.undone $On $saved.state)){ return New-VdResult 'rollback_failed' 'undo_not_verified' }
    Microsoft.PowerShell.Management\Remove-Item -LiteralPath $f -Force; return New-VdResult 'undone' 'previous_state_restored' }
   $p=& $d.probe $On

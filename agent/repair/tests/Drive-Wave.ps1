@@ -17,7 +17,7 @@ function Remove-VdReg{ param($Path,$Name) Log "reg-del:$Name"; $W.reg.PSObject.P
 function Get-Service{ param($Name,$ErrorAction) $v=P $W.services $Name; if($null -eq $v){ throw "no service $Name" }; return [pscustomobject]@{Status=$v.status;StartType=$v.startType} }
 function Start-Service{ param($Name,$ErrorAction) Log "start:$Name"; if(-not (Fails "start:$Name")){ (P $W.services $Name).status='Running' } }
 function Stop-Service{ param($Name,[switch]$Force,$ErrorAction) Log "stop:$Name"; (P $W.services $Name).status='Stopped' }
-function Test-NetConnection{ param($ComputerName,$Port,$InformationLevel,$WarningAction) return [bool]$W.tcpAnswers }
+function Test-NetConnection{ param($ComputerName,$Port,$InformationLevel,$WarningAction) if($W.tcpPorts){ return (@($W.tcpPorts) -contains $Port) }; return [bool]$W.tcpAnswers }
 function Test-Connection{ param($ComputerName,$Count,[switch]$Quiet) return [bool]$W.pingAnswers }
 function Get-NetIPInterface{ param($InterfaceAlias,$AddressFamily,$ErrorAction) return [pscustomobject]@{Dhcp=$W.nic.dhcp} }
 function Set-NetIPInterface{ param($InterfaceAlias,$AddressFamily,$Dhcp,$ErrorAction) Log "dhcp:$Dhcp"; $W.nic.dhcp=$Dhcp }
@@ -26,7 +26,8 @@ function Get-NetNeighbor{ param($IPAddress,$ErrorAction) if($W.neighbor){ return
 function Get-NetRoute{ param($InterfaceAlias,$DestinationPrefix,$ErrorAction) if($W.nic.gateway){ return [pscustomobject]@{NextHop=$W.nic.gateway} } }
 function Remove-NetRoute{ param($InterfaceAlias,$DestinationPrefix,[switch]$Confirm,$ErrorAction) Log 'route-del'; $W.nic.gateway='' }
 function Get-DnsClientServerAddress{ param($InterfaceAlias,$AddressFamily,$ErrorAction) return [pscustomobject]@{ServerAddresses=@($W.nic.dns)} }
-function Set-DnsClientServerAddress{ param($InterfaceAlias,[switch]$ResetServerAddresses,$ServerAddresses,$ErrorAction) if($ResetServerAddresses){ Log 'dns-reset'; $W.nic.dns=@() } else { Log ('dns-set:'+($ServerAddresses -join ',')); $W.nic.dns=@($ServerAddresses) } }
+function Remove-NetIPAddress{ param($InterfaceAlias,$AddressFamily,[switch]$Confirm,$ErrorAction) Log 'ip-del'; $W.nic.ip='' }
+function Set-DnsClientServerAddress{ param($InterfaceAlias,[switch]$ResetServerAddresses,$ServerAddresses,$ErrorAction) if($ResetServerAddresses){ Log 'dns-reset'; $W.nic.dns=@() } else { if($W.dnsFailOnce){ $W.dnsFailOnce=$false; throw 'dns_set_failed' }; if($W.dnsIgnore){ return }; Log ('dns-set:'+($ServerAddresses -join ',')); $W.nic.dns=@($ServerAddresses) } }
 function New-NetIPAddress{ param($InterfaceAlias,$IPAddress,$PrefixLength,$DefaultGateway,$ErrorAction) Log "ip-set:$IPAddress"; $W.nic.ip=$IPAddress; $W.nic.gateway=$DefaultGateway }
 function ipconfig{ Log 'renew'; if($W.renewWorks){ $W.nic.ip='10.0.0.50'; $W.nic.gateway='10.0.0.1' } else { $W.nic.ip='169.254.1.2' } }
 function netsh{ $line=$args -join ' '; Log "netsh:$line"; Ok
@@ -89,6 +90,7 @@ foreach($s in @(Get-Content -Raw -LiteralPath $Scenarios | ConvertFrom-Json | Fo
   $r=Go 'execute'; $mid=Snap $s.root
   if($s.append){ [IO.File]::AppendAllText((Join-Path $s.root 'win/System32/drivers/etc/hosts'),[string]$s.append) }
   if($s.failUndo){ Put $W 'fail' @($s.failUndo) }
+  if($s.drop){ Get-ChildItem -LiteralPath $s.root -Recurse -Force | Where-Object{ $_.Name -like [string]$s.drop } | ForEach-Object{ Microsoft.PowerShell.Management\Remove-Item -LiteralPath $_.FullName -Recurse -Force } }
   $u=Go 'undo'
   $out[[string]$s.name]=@{result=$r;undo=$u;calls=@($script:Calls);before=$w0;after=$W;files=$f0;mid=$mid;filesAfter=(Snap $s.root)}
  } else { $r=Go ([string]$s.mode); $out[[string]$s.name]=@{result=$r;calls=@($script:Calls);stateDirExists=(Test-Path -LiteralPath $script:VdStateDir)} }
