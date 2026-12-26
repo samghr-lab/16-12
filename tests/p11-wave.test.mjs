@@ -61,7 +61,7 @@ let R = null;
 function run() {
   if (R) return R;
   const scenarios = [], add = (name, id, mode, world, extra = {}, setup) => {
-    const root = extra.root || fs.mkdtempSync(path.join(os.tmpdir(), "vd-wv-"));
+    const root = extra.root || fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), "vd-wv-"))); /* long path: Windows temp can be an 8.3 name */
     if (setup && !extra.root) setup(root);
     scenarios.push({ name, repair: id, mode, target: CASES[id]?.[0] ?? "", consent: true, approved: true, world: { elevated: !USER.has(id), reg: {}, fail: [], ...JSON.parse(JSON.stringify(world)) }, ...extra, root });
     return root;
@@ -97,7 +97,8 @@ function run() {
   add("again/first", "power_plan_set", "execute", { plan: SAVER }); add("again/second", "power_plan_set", "execute", { plan: SAVER }, { root: scenarios.at(-1).root });
   const f = path.join(fs.mkdtempSync(path.join(os.tmpdir(), "vd-wv-")), "s.json"); fs.writeFileSync(f, JSON.stringify(scenarios));
   const p = spawnSync(PWSH, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", DRV, "-Scenarios", f], { encoding: "utf8", maxBuffer: 1e7, env: { ...process.env, DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1" } });
-  assert.equal(p.status, 0, p.stderr + p.stdout);
+  assert.ifError(p.error); /* a huge output means objects with hidden properties leaked into the JSON */
+  assert.equal(p.status, 0, (p.stderr + p.stdout).slice(-4000));
   R = { ...JSON.parse(p.stdout.trim().split("\n").pop()), scenarios };
   return R;
 }

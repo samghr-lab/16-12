@@ -33,7 +33,7 @@ function netsh{ $line=$args -join ' '; Log "netsh:$line"; Ok
  if($line -like 'wlan show profile*'){ if(@($W.profiles) -notcontains ($args[3] -replace '^name=','')){ $global:LASTEXITCODE=1 } }
  elseif($line -like 'wlan export*'){ if(Fails 'export'){ $global:LASTEXITCODE=1; return }; Set-Content -LiteralPath (Join-Path ($args[4] -replace '^folder=','') 'p.xml') -Value ($args[3] -replace '^name=','') }
  elseif($line -like 'wlan delete*'){ $n=$args[3] -replace '^name=',''; $W.profiles=@($W.profiles | Where-Object{ $_ -ne $n }) }
- elseif($line -like 'wlan add*'){ $W.profiles=@($W.profiles)+@((Get-Content -LiteralPath ($args[3] -replace '^filename=','') -TotalCount 1)) }
+ elseif($line -like 'wlan add*'){ $W.profiles=@($W.profiles)+@([string](Get-Content -LiteralPath ($args[3] -replace '^filename=','') -TotalCount 1)) } # [string]: 5.1 would serialize the PSPath note properties
  elseif($line -like 'winsock*'){ Code 'winsock' } }
 function icacls{ Log 'icacls' }
 function Get-PnpDevice{ param($InstanceId,$ErrorAction) return [pscustomobject]@{Status=$W.device.status;Class=$W.device.class} }
