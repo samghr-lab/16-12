@@ -66,3 +66,15 @@ jobs:
           "Audiosrv after: $after"
           if ($code -ne 0) { exit $code }
           if ($after -ne 'Running') { throw "the real repair did not start the service" }
+  # REAL execution (no fakes) of repairs on this throw-away runner: break, repair, check the system, undo.
+  real-lab:
+    runs-on: windows-2025
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Real repairs under Windows PowerShell 5.1
+        timeout-minutes: 15
+        shell: powershell
+        run: powershell -NoProfile -ExecutionPolicy Bypass -File agent/repair/tests/Start-RealLab.ps1
