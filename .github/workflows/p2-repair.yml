@@ -5,8 +5,8 @@ name: p2-repair
 on:
   workflow_dispatch:
   push:
-    branches: [m1/**]
-    paths: ["agent/repair/**", "tools/journey.mjs", "tools/lab-runner.mjs", "lib/platform/lab-repair.mjs", "lib/platform/app.mjs", "lib/platform/desk-http.mjs", "tests/p10-lab.test.mjs", "lib/platform/repair-cards.mjs", "lib/platform/desk-collab.mjs", "tests/p9-repair.test.mjs", ".github/workflows/p2-repair.yml"]
+    branches: [m1/**, m2/**]
+    paths: ["agent/repair/**", "tools/journey.mjs", "tools/lab-runner.mjs", "lib/platform/lab-repair.mjs", "lib/platform/app.mjs", "lib/platform/desk-http.mjs", "tests/p10-lab.test.mjs", "lib/platform/repair-cards.mjs", "lib/platform/desk-collab.mjs", "tests/p9-repair.test.mjs", "tests/p11-wave.test.mjs", "tests/p12-directory.test.mjs", "tests/p13-routes.test.mjs", "lib/platform/action-routes.mjs", "lib/platform/directory-sim.mjs", ".github/workflows/p2-repair.yml"]
 permissions:
   contents: read
 jobs:
@@ -31,7 +31,7 @@ jobs:
           VELODESK_REQUIRE_PWSH: "1"
         run: |
           $env:VELODESK_PS_EXE = (Get-Command powershell.exe).Source
-          node --test --test-timeout=240000 tests/p9-repair.test.mjs tests/p10-lab.test.mjs
+          node --test --test-timeout=240000 tests/p9-repair.test.mjs tests/p10-lab.test.mjs tests/p11-wave.test.mjs tests/p12-directory.test.mjs tests/p13-routes.test.mjs
       - name: Plan mode with real probes (read-only)
         shell: powershell
         run: |
@@ -39,6 +39,20 @@ jobs:
           $lines
           if ($lines.Count -ne 6) { throw "expected 6 results, got $($lines.Count)" }
           foreach ($l in $lines) { $r = $l | ConvertFrom-Json; if ($r.mode -ne 'plan' -or @('planned','blocked','not_needed','no_effect') -notcontains $r.status -or $r.reason -eq 'probe_or_action_error') { throw "unexpected result: $l" } }
+      - name: Waves A and B, plan mode with real probes (read-only)
+        shell: powershell
+        run: |
+          $nic = (Get-NetAdapter -Physical | Where-Object Status -eq 'Up' | Select-Object -First 1).Name
+          if (-not (Get-Printer -Name 'Microsoft Print to PDF' -ErrorAction SilentlyContinue)) { $printer = 'none' } else { $printer = 'Microsoft Print to PDF' }
+          $targets = @{ privacy_permission_grant='microphone'; ip_auto=$nic; hosts_clean='absent.example.test'; wifi_profile_forget='NoSuchProfile'; startup_disable='NoSuchEntry'; default_printer_set=$printer; port_wsd_to_tcp="$printer|10.0.0.9"; snmp_status_disable=$printer; job_cancel_single=$printer; addin_disable='No.Such.Addin'; browser_clean='edge'; driver_enable=(Get-PnpDevice -Class Net -Status OK | Select-Object -First 1).InstanceId; driver_reinstall=(Get-PnpDevice -Class Net -Status OK | Select-Object -First 1).InstanceId; credentials_clear='TERMSRV/nosuchhost'; ost_rebuild='nosuch.ost'; app_repair='7zip.7zip'; app_reinstall='7zip.7zip'; catalog_install='7zip.7zip' }
+          . ./agent/repair/VeloDesk-Wave.ps1
+          $bad = @()
+          foreach ($id in @($VdRepairs.Keys)) {
+            $r = Invoke-VdWave $id 'plan' ([string]$targets[$id])
+            "{0,-28} {1,-12} {2}" -f $id, $r.status, $r.reason
+            if (@('planned','blocked','not_needed') -notcontains $r.status) { $bad += $id }
+          }
+          if ($bad.Count) { throw ("unexpected status: " + ($bad -join ', ')) }
       - name: Whole journey; the audio repair is REAL on this throw-away runner (Windows Server, Node plays the device agent)
         timeout-minutes: 10
         shell: powershell
