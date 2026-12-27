@@ -49,16 +49,18 @@ function client(w) {
 
 const EXEC = generateSigningKey(), ALL = Object.fromEntries(IDS.map((f) => [f, true]));
 async function stack({ switchOf } = {}) {
-  const w = await world(), flag = { auditDown: false, onAudit: {} }, strict = async (e) => { if (flag.auditDown) throw new Error("down"); const r = await w.chain.append(e); const h = flag.onAudit[e.type]; if (h) { delete flag.onAudit[e.type]; await h(); } return r; };
-  const real = createKillSwitch({ store: w.store, auditStrict: strict, audit: w.chain.sink, now: w.now }), wrapped = switchOf ? switchOf(real) : real;
+  const w = await world(), flag = { auditDown: false, onAudit: {}, seen: [] }, strict = async (e) => { if (flag.auditDown) throw new Error("down"); const r = await w.chain.append(e); flag.seen?.push(e.type); const h = flag.onAudit[e.type]; if (h) { delete flag.onAudit[e.type]; await h(); } return r; };
+  const escalated = [], audited = [];
+  const watched = { ...w.store, get: async (key) => { const r = await w.store.get(key), h = flag.onSwitchRead; if (h && key === "platform/killswitch") { delete flag.onSwitchRead; await h(); } return r; } };
+  const real = createKillSwitch({ store: watched, auditStrict: strict, audit: w.chain.sink, now: w.now }), wrapped = switchOf ? switchOf(real) : real;
   /* flag.after: runs once, right after the next check has answered "go" - the exact window a real stop can land in */
   const ks = { ...wrapped, check: async (x) => { const r = await wrapped.check(x), h = flag.after; if (h) { delete flag.after; await h(); } return r; } };
-  const orders = createOrderService({ store: w.store, devices: w.devices, runStart: createRunStart({ store: w.store, authority: w.authority, devices: w.devices, auditStrict: strict, audit: w.chain.sink, now: w.now }), authority: w.authority, signer: { kid: "x1", privateKeyPem: EXEC.privateKeyPem }, auditStrict: strict, audit: w.chain.sink, limiter: createLimiter({ store: w.store, now: w.now }), persons: w.persons, now: w.now, confirmed: ALL, autoGate: () => ({ open: true }), killSwitch: ks });
+  const orders = createOrderService({ store: w.store, devices: w.devices, runStart: createRunStart({ store: w.store, authority: w.authority, devices: w.devices, auditStrict: strict, audit: w.chain.sink, now: w.now }), authority: w.authority, signer: { kid: "x1", privateKeyPem: EXEC.privateKeyPem }, auditStrict: strict, audit: w.chain.sink, limiter: createLimiter({ store: w.store, now: w.now }), persons: w.persons, now: w.now, confirmed: ALL, autoGate: () => ({ open: true }), killSwitch: ks, onHalted: async ({ ticketNo }) => { escalated.push(ticketNo); } });
   assert.equal((await orders.setAutoFixes({ tenantId: T, actorPersonId: w.P.lead1, fixes: ["dns"] })).ok, true);
   const dev = async () => (await w.devices.getActive(w.deviceId)).device;
   const enqueue = () => orders.enqueue({ tenantId: T, ticketNo: 1, deviceId: w.deviceId, fixId: "dns", requesterRef: w.P.emp });
   const set = (action, scope, o = {}) => ks.set({ action, scope, by: w.P.lead1, byOwner: true, ...(scope === "company" ? { tenantId: T } : {}), ...(scope === "repair" ? { fixId: "dns" } : {}), ...o });
-  return { w, flag, ks, orders, dev, enqueue, set, claim: async () => orders.claim({ device: await dev() }) };
+  return { w, flag, ks, orders, dev, enqueue, set, escalated, claim: async () => orders.claim({ device: await dev() }) };
 }
 
 for (const scope of ["platform", "company", "repair"]) test(`P14-1 ${scope} stop: no new order, a waiting order is ended and never comes back after release`, async () => {
@@ -88,7 +90,7 @@ test("P14-4 fails closed: unreadable state blocks without destroying orders; a p
   broken = true; assert.equal((await s.claim()).ok, false); assert.equal((await s.enqueue()).reason, "kill_switch"); assert.equal((await s.orders.get(T, q.runId)).state, "queued");
   const bad = createKillSwitch({ store: { get: async () => { throw new Error("x"); } }, auditStrict: async () => {} });
   assert.deepEqual(await bad.check({ tenantId: T, fixId: "dns" }), { stopped: true, scope: "unknown", cutoff: 0 });
-  let calls = 0; const late = await stack({ switchOf: (k) => ({ ...k, check: async (x) => (++calls >= 4 ? { stopped: true, scope: "platform", cutoff: 0 } : k.check(x)) }) });
+  const late = await stack({ switchOf: (k) => ({ ...k, admit: async () => ({ ok: false, stopped: true, scope: "platform", cutoff: 0 }) }) });
   await late.enqueue(); assert.equal((await late.claim()).order, null);
 });
 test("P14-5 a stop works while the audit log is down; a release does not. A lead cannot lift the platform owner's stop", async () => {
@@ -125,9 +127,10 @@ for (const [name, arm] of [["stop during preparation", (s) => { s.flag.after = p
 test("P14-11 same millisecond as a release counts as before it; a malformed state counts as stopped", async () => {
   const s = await stack(); await s.set("stop", "platform"); await s.set("release", "platform");
   const q = await s.enqueue(); assert.equal(q.reason, "kill_switch");
-  for (const bad of [{ unexpected: true }, "garbage", { all: null, repairs: "x" }, { all: { active: "no", stoppedAt: 1 }, repairs: {} }, { all: null, repairs: { dns: null } }, null]) {
+  for (const bad of [{ unexpected: true }, "garbage", { all: null, repairs: "x" }, { all: { active: "no", stoppedAt: 1 }, repairs: {}, companies: {} }, { all: null, repairs: { dns: null }, companies: {} }, { all: null, repairs: {} }, { all: null, repairs: {}, companies: { [T]: { active: "true", stoppedAt: 1 } } }, null]) {
     const k = createKillSwitch({ store: { get: async (key) => (key === "platform/killswitch" ? { value: bad, etag: "1" } : null) }, auditStrict: async () => {} });
     assert.equal((await k.check({ tenantId: T, fixId: "dns" })).scope, "unknown", JSON.stringify(bad));
+    assert.equal((await k.admit({ tenantId: T, fixId: "dns", askedAt: Date.now() })).ok, false, JSON.stringify(bad));
   }
 });
 test("P14-12 the audit states only what happened; both services refuse to be built without a switch", async () => {
@@ -140,7 +143,7 @@ test("P14-12 the audit states only what happened; both services refuse to be bui
 });
 test("P14-13 lab queue: a stop between the check and the hand-out, and a job asked for while the stop landed", async () => {
   const w = await world(), desk = createNativeDesk({ store: w.store, tenantId: T, now: w.now }), real = createKillSwitch({ store: w.store, auditStrict: async (e) => w.chain.append(e), now: w.now }), hook = {};
-  const ks = { check: async (x) => { const r = await real.check(x), h = hook.after; if (h) { delete hook.after; await h(); } return r; } };
+  const ks = { admit: real.admit, check: async (x) => { const r = await real.check(x), h = hook.after; if (h) { delete hook.after; await h(); } return r; } };
   const lab = createLabRepair({ store: w.store, deskFor: () => desk, token: "t".repeat(40), now: w.now, killSwitch: ks });
   const set = (action) => real.set({ action, scope: "platform", by: w.P.lead1, byOwner: true }), stop = async () => { w.clock.t += 5; await set("stop"); w.clock.t += 5; };
   const ask = async () => { const t = await desk.openRaw({ description: "the printer queue is stuck", requester: { personId: w.P.emp }, openedBy: w.P.emp }); await desk.escalate(t.ticketId, ["needs_triage"]); return lab.request({ tenantId: T, ticketId: t.ticketId, repair: "spooler", consent: true, personId: w.P.lead1 }); };
@@ -173,6 +176,64 @@ test("P14-6b a ticket waiting for an automatic run that is stopped is escalated 
   assert.equal(t.ok, true, JSON.stringify(t)); const key = "desk/t/" + String(t.ticketId).padStart(9, "0"), e = await s.get(key); assert.ok(e, JSON.stringify([key, (await s.list("desk/")).map((x) => x.key)])); await s.putIfMatch(key, { ...e.value, state: "AUTO_REMEDIATING" }, e.etag);
   assert.equal((await c.orders.claim({ device: dev })).order, null);
   assert.equal((await desk.get(t.ticketId)).record.state, "ESCALATED_L2");
+});
+/* runs `during` while the switch record is being read for the n-th time: the value read is the old one, the change is complete before the reader gets it */
+const onSwitchRead = (w, hook) => ({ ...w.store, get: async (key) => { const r = await w.store.get(key); if (key === "platform/killswitch" && hook.left !== undefined && hook.left-- === 0) { delete hook.left; await hook.during(); } return r; } });
+for (const scope of ["platform", "company", "repair"]) test(`P14-14 ${scope} stop completing while the last step reads the switch: nothing is handed out (order and lab job)`, async () => {
+  for (const lifted of [false, true]) {
+    const w = await world(), hook = {}, strict = async (e) => w.chain.append(e), store = onSwitchRead(w, hook);
+    const ks = createKillSwitch({ store, auditStrict: strict, now: w.now }), writer = createKillSwitch({ store: w.store, auditStrict: strict, now: w.now });
+    const set = async (action) => assert.equal((await writer.set({ action, scope, by: w.P.lead1, byOwner: true, ...(scope === "company" ? { tenantId: T } : {}), ...(scope === "repair" ? { fixId: "spooler" } : {}) })).ok, true);
+    const desk = createNativeDesk({ store: w.store, tenantId: T, now: w.now }), lab = createLabRepair({ store: w.store, deskFor: () => desk, token: "t".repeat(40), now: w.now, killSwitch: ks });
+    const t = await desk.openRaw({ description: "the printer queue is stuck", requester: { personId: w.P.emp }, openedBy: w.P.emp }); await desk.escalate(t.ticketId, ["needs_triage"]);
+    assert.equal((await lab.request({ tenantId: T, ticketId: t.ticketId, repair: "spooler", consent: true, personId: w.P.lead1 })).ok, true); w.clock.t += 5;
+    hook.left = 1; hook.during = async () => { w.clock.t += 5; await set("stop"); w.clock.t += 5; if (lifted) await set("release"); }; // read 0 = first check, read 1 = the last step
+    assert.equal(await lab.claim(), null); assert.equal(hook.left, undefined, "the stop really landed during the last step");
+  }
+  const s = await stack({ switchOf: (real) => real }), q = await s.enqueue(); assert.equal(q.ok, true); s.w.clock.t += 5;
+  s.flag.onAudit.order_delivered = async () => { s.flag.onSwitchRead = async () => { s.w.clock.t += 5; await s.set("stop", scope); s.w.clock.t += 5; }; };
+  assert.equal((await s.claim()).order, null); assert.deepEqual(await state(s, q), ["failed_to_start", "kill_switch"]);
+});
+test("P14-15 a re-issue stopped at the last step keeps the record of the first delivery, says so in the audit and sends the ticket to a technician", async () => {
+  for (const at of ["last step", "next claim"]) {
+    const s = await stack(), q = await s.enqueue(); assert.ok((await s.claim()).order); const first = await s.orders.get(T, q.runId);
+    s.w.clock.t = first.deliveredUntil + 1000;
+    if (at === "last step") s.flag.onAudit.order_delivered = pull(s); else await pull(s)();
+    assert.equal((await s.claim()).order, null); const after = await s.orders.get(T, q.runId);
+    assert.deepEqual([after.state, after.deliveries, after.deliveredUntil], ["claimed", 1, first.deliveredUntil], at);
+    assert.deepEqual(s.escalated, [1], at); assert.equal(s.flag.seen.includes("order_delivery_withheld"), at === "last step", at);
+  }
+});
+test("P14-16 a company record that cannot be read as one is not overwritten, and other companies keep working", async () => {
+  const w = await world(), k = createKillSwitch({ store: w.store, auditStrict: async () => {}, now: w.now }), by = { by: w.P.lead1, byOwner: false, scope: "company", tenantId: T };
+  await w.store.putIfNew("platform/killswitch", { all: null, repairs: {}, companies: { [T]: { active: "true", byOwner: true, stoppedAt: 1 } } });
+  for (const action of ["stop", "release"]) assert.equal((await k.set({ ...by, action })).reason, "unavailable");
+  assert.equal((await w.store.get("platform/killswitch")).value.companies[T].active, "true");
+  assert.equal((await k.check({ tenantId: T, fixId: "dns" })).scope, "unknown"); assert.equal((await k.check({ tenantId: "other-co", fixId: "dns" })).stopped, false);
+});
+test("P14-17 a release keeps older work dead; an unknown answer at the last step leaves the order waiting", async () => {
+  const s = await stack(), q = await s.enqueue(); s.w.clock.t += 5; await s.set("stop", "platform"); s.w.clock.t += 5;
+  const before = s.w.clock.t; await s.set("release", "platform"); s.w.clock.t += 5;
+  assert.equal((await s.ks.check({ tenantId: T, fixId: "dns" })).cutoff, before, "the release time counts, not only the stop time");
+  assert.equal((await s.claim()).order, null);
+  let fail = true; const u = await stack({ switchOf: (real) => ({ ...real, admit: async (x) => (fail ? { ok: false, stopped: true, scope: "unknown", cutoff: 0 } : real.admit(x)) }) }), r = await u.enqueue();
+  assert.equal((await u.claim()).order, null); assert.deepEqual([(await u.orders.get(T, r.runId)).state, (await u.orders.get(T, r.runId)).deliveries], ["queued", 0]);
+  fail = false; assert.ok((await u.claim()).order, "delivered once the switch can be read again");
+});
+test("P14-18 the last step gives up, and hands out nothing, when it cannot commit", async () => {
+  const k = createKillSwitch({ store: { get: async () => null, putIfNew: async () => false, putIfMatch: async () => false }, auditStrict: async () => {} });
+  assert.equal((await k.admit({ tenantId: T, fixId: "dns", askedAt: Date.now() })).scope, "unknown");
+});
+test("P14-19 work whose stop and release both landed while it was being created is ended before any delivery is prepared", async () => {
+  const s = await stack(); s.flag.onAudit.order_enqueued = () => { s.flag.after = pullAndLift(s); }; const q = await s.enqueue(); assert.equal(q.ok, true); s.w.clock.t += 5;
+  assert.equal((await s.claim()).order, null); assert.deepEqual(await state(s, q), ["failed_to_start", "kill_switch"]); assert.equal(s.flag.seen.includes("order_delivered"), false);
+});
+test("P14-20 an unknown answer at the last step leaves the lab job queued", async () => {
+  const w = await world(), desk = createNativeDesk({ store: w.store, tenantId: T, now: w.now }), real = createKillSwitch({ store: w.store, auditStrict: async (e) => w.chain.append(e), now: w.now }); let fail = true;
+  const lab = createLabRepair({ store: w.store, deskFor: () => desk, token: "t".repeat(40), now: w.now, killSwitch: { check: real.check, admit: async (x) => (fail ? { ok: false, stopped: true, scope: "unknown", cutoff: 0 } : real.admit(x)) } });
+  const t = await desk.openRaw({ description: "the printer queue is stuck", requester: { personId: w.P.emp }, openedBy: w.P.emp }); await desk.escalate(t.ticketId, ["needs_triage"]);
+  assert.equal((await lab.request({ tenantId: T, ticketId: t.ticketId, repair: "spooler", consent: true, personId: w.P.lead1 })).ok, true);
+  assert.equal(await lab.claim(), null); fail = false; assert.equal((await lab.claim()).repair, "spooler");
 });
 test("P14-7 over HTTP: roles, MFA to release, CSRF, company isolation, page", async () => {
   const w = await boot(), url = "/api/killswitch";
