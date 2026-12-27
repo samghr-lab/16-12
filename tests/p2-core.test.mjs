@@ -1,5 +1,6 @@
 /* Package 2: CatalogCard + 200-type route index, Policy Matrix, AUTO_L1 gate (four pillars), CLOSED_TIMEOUT, Circuit Breaker cooldown, coordinator (scenario-gym injected, read-only),
    TeamViewer/remoteSessions, run bridge to signed orders, server composition. Evidence: [simulated] in-process, memory store, fake clock. Nothing here touches Windows, the real Service Desk or production. */
+import { NO_KILL_SWITCH } from "../lib/platform/kill-switch.mjs";
 import test from "node:test"; import assert from "node:assert/strict"; import fs from "node:fs"; import path from "node:path"; import http from "node:http";
 import { validateCard, isCompleteCard, loadCards } from "../lib/business/catalog-card.mjs";
 import { POOL, countsByPath, platformFloor, byNumber } from "../lib/business/pool-index.mjs";
@@ -143,7 +144,7 @@ const EXEC = newDeviceKey();
 async function stack({ gateOpen = true } = {}) {
   const w = await world(), strict = (e) => w.chain.append(e), runStart = createRunStart({ store: w.store, authority: w.authority, devices: w.devices, auditStrict: strict, audit: w.chain.sink, now: w.now }), limiter = createLimiter({ store: w.store, now: w.now });
   const ALL = Object.fromEntries(IDS.map((f) => [f, true])), gate = (ctx) => evaluateAutoL1(ctx.fixId, gateOpen ? openGate() : openGate({ confirmed: {} }));
-  const orders = createOrderService({ store: w.store, devices: w.devices, runStart, authority: w.authority, signer: { kid: "x1", privateKeyPem: EXEC.privateKeyPem }, auditStrict: strict, audit: w.chain.sink, limiter, persons: w.persons, now: w.now, confirmed: ALL, autoGate: gate });
+  const orders = createOrderService({ killSwitch: NO_KILL_SWITCH, store: w.store, devices: w.devices, runStart, authority: w.authority, signer: { kid: "x1", privateKeyPem: EXEC.privateKeyPem }, auditStrict: strict, audit: w.chain.sink, limiter, persons: w.persons, now: w.now, confirmed: ALL, autoGate: gate });
   await orders.setAutoFixes({ tenantId: T, actorPersonId: w.P.lead1, fixes: ["dns"] });
   const desk = createNativeDesk({ store: w.store, tenantId: T, now: w.now, classify: allowAll, gateFor: () => openGate() }), bridge = createRunBridge({ orders, deskFor: (t) => { if (t !== T) throw new Error("x"); return desk; } });
   return { w, orders, desk, bridge };

@@ -1,5 +1,6 @@
 /* S5a: the platform side of the device channel. Evidence: [simulated] memory store, fake clock, REAL authority/approval/run-start code, Node crypto as the device. Not run against a real Agent, a real
    Windows machine, a real network or a real TLS endpoint (see s5-agent-interop for the Agent's verification logic under PowerShell 7 on Linux). */
+import { NO_KILL_SWITCH } from "../lib/platform/kill-switch.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
@@ -21,7 +22,7 @@ async function setup({ confirmed = ALL_CONFIRMED, opts } = {}) {
   const w = await world(), flag = { ok: true }, strict = async (e) => { if (!flag.ok) throw new Error("down"); return w.chain.append(e); };
   const runStart = createRunStart({ store: w.store, authority: w.authority, devices: w.devices, auditStrict: strict, audit: w.chain.sink, now: w.now });
   const limiter = createLimiter({ store: w.store, now: w.now });
-  const orders = createOrderService({ store: w.store, devices: w.devices, runStart, authority: w.authority, signer: { kid: "x1", privateKeyPem: EXEC.privateKeyPem }, auditStrict: strict, audit: w.chain.sink, limiter, persons: w.persons, now: w.now, autoGate: () => ({ open: true }) /* TEST ONLY: the gate is mandatory (P3b) and these tests exercise the order channel */, confirmed, ...(opts ? { opts } : {}) });
+  const orders = createOrderService({ killSwitch: NO_KILL_SWITCH, store: w.store, devices: w.devices, runStart, authority: w.authority, signer: { kid: "x1", privateKeyPem: EXEC.privateKeyPem }, auditStrict: strict, audit: w.chain.sink, limiter, persons: w.persons, now: w.now, autoGate: () => ({ open: true }) /* TEST ONLY: the gate is mandatory (P3b) and these tests exercise the order channel */, confirmed, ...(opts ? { opts } : {}) });
   const auth = createDeviceAuth({ store: w.store, devices: w.devices, now: w.now });
   const dev = async () => (await w.devices.getActive(w.deviceId)).device;
   const iso = () => new Date(w.clock.t).toISOString();

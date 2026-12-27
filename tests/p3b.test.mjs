@@ -1,5 +1,6 @@
 /* Package 3b: mandatory auto gate, probes, three-provider AI settings, employee bot, policy floor, approvals, onboarding, enterprise agent.
    Evidence: [simulated] in-process, memory store, fake providers, fake device facts. PowerShell tests use pwsh 7 on Linux with stubs when present. No network, no Windows, no real model. */
+import { NO_KILL_SWITCH } from "../lib/platform/kill-switch.mjs";
 import test from "node:test"; import assert from "node:assert/strict"; import fs from "node:fs"; import path from "node:path"; import os from "node:os"; import crypto from "node:crypto"; import { spawnSync } from "node:child_process";
 import { createOrderService } from "../lib/platform/orders.mjs"; import { createRunStart } from "../lib/authority/run-start.mjs"; import { createLimiter } from "../lib/platform/ratelimit.mjs";
 import { createNativeDesk } from "../lib/platform/native-desk.mjs"; import { createRunBridge } from "../lib/platform/run-bridge.mjs"; import { createCoordinator } from "../lib/platform/coordinator.mjs";
@@ -27,7 +28,7 @@ async function base({ autoGate = gateYes } = {}) {
   const w = await world(), strict = (e) => w.chain.append(e), limiter = createLimiter({ store: w.store, now: w.now });
   const runStart = createRunStart({ store: w.store, authority: w.authority, devices: w.devices, auditStrict: strict, audit: w.chain.sink, now: w.now });
   const orderDeps = { store: w.store, devices: w.devices, runStart, authority: w.authority, signer: { kid: "x1", privateKeyPem: EXEC.privateKeyPem }, auditStrict: strict, audit: w.chain.sink, limiter, persons: w.persons, now: w.now, confirmed: { dns: true } };
-  const orders = createOrderService({ ...orderDeps, autoGate });
+  const orders = createOrderService({ killSwitch: NO_KILL_SWITCH, ...orderDeps, autoGate });
   const ownership = createOwnershipRegistry({ store: w.store, devices: w.devices, persons: w.persons, now: w.now, auditStrict: strict });
   assert.equal((await ownership.bind({ tenantId: T, deviceId: w.deviceId, personId: w.P.emp, actorPersonId: w.P.lead1 })).ok, true);
   return { w, strict, limiter, orderDeps, orders, ownership };
@@ -36,7 +37,7 @@ async function base({ autoGate = gateYes } = {}) {
 /* ---------- autoGate ---------- */
 test("P3b-AG1 createOrderService refuses to exist without autoGate, and re-checks it at delivery: a gate closed after enqueue stops the run", async () => {
   let open = true; const s = await base({ autoGate: () => ({ open }) });
-  for (const bad of [undefined, null, true, { open: true }]) assert.throws(() => createOrderService({ ...s.orderDeps, autoGate: bad }), /autoGate required/);
+  for (const bad of [undefined, null, true, { open: true }]) assert.throws(() => createOrderService({ killSwitch: NO_KILL_SWITCH, ...s.orderDeps, autoGate: bad }), /autoGate required/);
   await s.orders.setAutoFixes({ tenantId: T, actorPersonId: s.w.P.lead1, fixes: ["dns"] });
   const q = await s.orders.enqueue({ tenantId: T, ticketNo: 7, deviceId: s.w.deviceId, fixId: "dns", requesterRef: s.w.P.emp }); assert.equal(q.category, "automatic");
   open = false;

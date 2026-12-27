@@ -1,4 +1,5 @@
 /* Lab repair bridge. Evidence: [simulated]. In-process, memory store, fake identities; no PowerShell. */
+import { NO_KILL_SWITCH } from "../lib/platform/kill-switch.mjs";
 import test from "node:test"; import assert from "node:assert/strict";
 import { createNativeDesk } from "../lib/platform/native-desk.mjs";
 import { createDeskApi } from "../lib/platform/desk-http.mjs";
@@ -9,7 +10,7 @@ import { world, T } from "./helpers/attack-world.mjs";
 
 const TOKEN = "t".repeat(40);
 async function stack() {
-  const w = await world(), desk = createNativeDesk({ store: w.store, tenantId: T, now: w.now }), lab = createLabRepair({ store: w.store, deskFor: () => desk, token: TOKEN, now: w.now });
+  const w = await world(), desk = createNativeDesk({ store: w.store, tenantId: T, now: w.now }), lab = createLabRepair({ killSwitch: NO_KILL_SWITCH, store: w.store, deskFor: () => desk, token: TOKEN, now: w.now });
   const api = createDeskApi({ deskFor: () => desk, lab, now: w.now, authorize: async (r) => ({ ok: true, tenantId: T, ...r.as }) }), runner = createLabRunnerApi({ lab }), P = w.P;
   const call = async (as, p, body) => { const r = await api({ as, method: body ? "POST" : "GET", path: "/api/desk/" + p, headers: {}, body: body ? JSON.stringify(body) : "" }); return { status: r.status, ...JSON.parse(r.body) }; };
   const run = async (p, body, headers = { "x-vd-lab-token": TOKEN }) => { const r = await runner({ method: "POST", path: "/api/lab/repair/" + p, headers, body: JSON.stringify(body || {}) }); return { status: r.status, ...JSON.parse(r.body) }; };
