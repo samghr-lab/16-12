@@ -5,15 +5,19 @@ Page `/app/stop`, API `/api/killswitch`, code `lib/platform/kill-switch.mjs`. Ev
 | Scope | Who stops | Who releases |
 |---|---|---|
 | Whole platform | platform owner | platform owner, with MFA step-up |
-| One company | platform owner, or that company's lead | same; a lead cannot lift the owner's stop |
+| One company | platform owner, or that company's lead | same, with MFA step-up; a lead cannot lift the owner's stop. An owner release clears the company stop, including an earlier one by its lead |
 | One repair id | platform owner | platform owner, with MFA step-up |
 
-Enforced on the server where a device order is created and where it is delivered, and on the lab queue. Unreadable state counts as stopped. A stop works even if the audit log is down (the event goes to the best-effort sink); a release does not.
+Enforced on the server when an execution is asked for, when the order or job is created, and again as the last step before it is handed out (device orders and the lab queue). An unreadable or malformed state counts as stopped; a malformed state has to be repaired in the store. A stop works even if the audit log is down (the event goes to the best-effort sink); a release is refused without a written intent. The audit records a stop or release only after the state changed.
 
-After release, work that was waiting when the switch was pulled never runs. It is not retried: the order ends as `failed_to_start` / `kill_switch` when the device next asks for work, and a ticket waiting on an automatic run is escalated to a technician at that moment. If the device never asks, the ticket is not moved: the app does not run the reconciliation scheduler.
+Anything asked for at or before the last stop **or release** of an applicable switch never runs, so work that was waiting, or was created while stopped, does not come back. It is not retried: the order ends as `failed_to_start` / `kill_switch` when the device next asks for work, and a ticket waiting on an automatic run is escalated to a technician at that moment. If the device never asks, the ticket is not moved: the app does not run the reconciliation scheduler.
+
+Only the platform owner sees who stopped something and why; company staff see the state, and their own company's reason unless the owner wrote it.
 
 ## What it does not cover
 
 - A signed request a device already received. It cannot be recalled; it expires on its own. Its result is still recorded.
 - `agent/repair/VeloDesk-Wave.ps1` run by hand by a technician: it does not talk to the server.
 - The simulation-only ops executors (`VD_OPS=1`: patch, remote session, directory) and agent update downloads. They must be gated before any of them becomes real.
+- Scripts and fix agents run by hand on a machine: `agent/repair/VeloDesk-Repair.ps1`, the agents and manual commands under `public/fix`.
+- The enterprise agent's offline APIPA self-heal (`apipaSelfHeal: true`, off by default): it runs when the platform is unreachable, so the platform cannot stop it.

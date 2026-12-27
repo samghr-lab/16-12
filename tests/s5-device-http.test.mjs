@@ -1,4 +1,5 @@
 /* S5a: the device HTTP surface and the secure-update service. Evidence: [simulated] pure handler, memory store, fake clock, Node crypto as the device. No real network/TLS. */
+import { NO_KILL_SWITCH } from "../lib/platform/kill-switch.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
@@ -19,7 +20,7 @@ const EXEC = newDeviceKey(), REL = newDeviceKey(), ALL = Object.fromEntries(IDS.
 async function setup() {
   const w = await world(), strict = (e) => w.chain.append(e), settled = [];
   const runStart = createRunStart({ store: w.store, authority: w.authority, devices: w.devices, auditStrict: strict, audit: w.chain.sink, now: w.now }), limiter = createLimiter({ store: w.store, now: w.now });
-  const orders = createOrderService({ store: w.store, devices: w.devices, runStart, authority: w.authority, signer: { kid: "x1", privateKeyPem: EXEC.privateKeyPem }, auditStrict: strict, audit: w.chain.sink, limiter, persons: w.persons, now: w.now, autoGate: () => ({ open: true }) /* TEST ONLY: the gate is mandatory (P3b) and these tests exercise the order channel */, confirmed: ALL });
+  const orders = createOrderService({ killSwitch: NO_KILL_SWITCH, store: w.store, devices: w.devices, runStart, authority: w.authority, signer: { kid: "x1", privateKeyPem: EXEC.privateKeyPem }, auditStrict: strict, audit: w.chain.sink, limiter, persons: w.persons, now: w.now, autoGate: () => ({ open: true }) /* TEST ONLY: the gate is mandatory (P3b) and these tests exercise the order channel */, confirmed: ALL });
   const auth = createDeviceAuth({ store: w.store, devices: w.devices, now: w.now }), updates = createAgentUpdateService({ store: w.store, releasePublicKeys: { r1: REL.publicKeyPem }, auditStrict: strict, now: w.now });
   const api = createDeviceApi({ auth, orders, devices: w.devices, limiter, updates, onSettled: async (r) => settled.push(r), now: w.now });
   const call = async (path, obj, { key = w.dk.privateKeyPem, id = w.deviceId, ts, nonce, raw, headers = JSONH, tamper } = {}) => { const body = raw !== undefined ? raw : JSON.stringify(obj), t = ts || String(w.clock.t), n = nonce || crypto.randomBytes(16).toString("base64url"); const h = { ...headers, "x-vd-device": id, "x-vd-ts": t, "x-vd-nonce": n, "x-vd-sig": signBytes(requestString({ method: "POST", path, ts: t, nonce: n, body }), key) }; return api({ method: "POST", path: tamper && tamper.path !== undefined ? tamper.path : path, headers: h, body: tamper && tamper.body !== undefined ? tamper.body : body, ip: "203.0.113.9" }); };
