@@ -1,4 +1,4 @@
-/* Test harness for the Coach / admin functions. Netlify Blobs and the AI providers are replaced by fakes in temp copies of
+/* Test harness for netlify/functions. Netlify Blobs and the AI providers are replaced by fakes in temp copies of
    netlify/functions (no network, no installs). It proves the code's own rules; it does NOT prove real Netlify Blobs, real headers or real
    ctx.ip behave the same way. Each makeInstance() is a SEPARATE module graph, i.e. a separate "function instance" (own in-process state),
    all sharing ONE fake Blobs state, like several Netlify instances sharing the same store. */
@@ -105,7 +105,7 @@ export function setEnv(extra = {}) {
 
 /** A fresh copy of the functions with its own module state. Returns { fn(name)->handler, call(name, req-ish) }. */
 export async function makeInstance() {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vd-coach-" + ++counter + "-"));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vd-fn-" + ++counter + "-"));
   for (const f of fs.readdirSync(FN_DIR)) if (f.endsWith(".js")) fs.copyFileSync(path.join(FN_DIR, f), path.join(dir, f));
   fs.writeFileSync(path.join(dir, "package.json"), '{"type":"module"}');
   fs.mkdirSync(path.join(dir, "node_modules/@netlify/blobs"), { recursive: true });
@@ -141,15 +141,5 @@ export async function captureLogs(fn) {
   try { return { result: await fn(), logs: out }; } finally { for (const k of Object.keys(saved)) console[k] = saved[k]; }
 }
 
-export const auth = (token) => ({ authorization: "Bearer " + token });
 export const adminH = (k = ADMIN_KEY) => ({ "x-admin-key": k });
 
-export async function registerAndLogin(inst, email, password = "correct horse battery", ip = "198.51.100.1") {
-  const r = await inst.call("register", { body: { name: "Test " + email.split("@")[0], email, password }, ip });
-  if (r.status !== 201) throw new Error("register failed " + r.status + " " + r.text);
-  return login(inst, email, password, ip);
-}
-export async function login(inst, email, password = "correct horse battery", ip = "198.51.100.1") {
-  const r = await inst.call("login", { body: { email, password }, ip });
-  return { status: r.status, token: r.json && r.json.token, json: r.json };
-}
