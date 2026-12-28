@@ -1,4 +1,4 @@
-import { boot, api, say, t, el, $, onLang, paint } from "/app/common.js";
+import { boot, api, say, t, el, $, stepUpBox, onLang, paint } from "/app/common.js";
 const MODES = ["DISABLED", "GUIDE_ONLY", "APPROVAL_L2", "AUTO_L1", "PROACTIVE_AUTO"];
 const s = await boot(["technician", "lead"]);
 let data = null, entries = {};
@@ -22,6 +22,7 @@ async function load() { const r = await api("/api/app/policy-catalog"); if (!r.o
 if (s) {
   onLang(render); $("q").addEventListener("input", render);
   await load();
+  if (data?.canEdit) { $("mfa").hidden = false; stepUpBox($("mfa")); }
   $("save").addEventListener("click", async () => {
     const r = await api("/api/policy", { method: "PUT", body: { revision: data.revision, matrix: { version: 1, default: data.matrix.default, entries } } });
     if (r.ok) await load();
