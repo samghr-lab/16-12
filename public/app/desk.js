@@ -1,4 +1,4 @@
-import { boot, api, say, t, el, $, onLang, paint, when } from "/app/common.js";
+import { boot, api, say, t, el, $, stepUpBox, onLang, paint, when } from "/app/common.js";
 import { stateLabel, catLabel, call, dialogBox, commentsBox, attachmentsBox, reopenBox, repairBox, routesBox, labBox } from "/app/tickets.js";
 const s = await boot(["technician", "lead"]);
 const CATS = ["network", "signin", "performance", "software", "printer", "cloud", "email", "files", "mobile", "av", "rooms", "boot", "field", "security", "Other"];
@@ -24,6 +24,8 @@ async function openTicket(id, keepScroll) {
   const done = async () => { await load(); await openTicket(id, true); };
   const section = (title, x) => (x && (typeof x !== "object" || Object.keys(x).length) ? [el("h2", { textContent: title }), el("pre", { textContent: typeof x === "string" ? x : JSON.stringify(x, null, 2) })] : []);
   const buttons = [];
+  const mfa = lead && ["ESCALATED_L2", "PENDING_APPROVAL"].includes(k.state) ? el("div") : null;
+  if (mfa) stepUpBox(mfa);
   if (lead && ["ESCALATED_L2", "PENDING_APPROVAL"].includes(k.state)) {
     const approve = btn("approve", async () => {
       const res = await api("/api/desk/tickets/" + id + "/approve", { method: "POST", body: { approve: true } });
@@ -42,7 +44,10 @@ async function openTicket(id, keepScroll) {
   }
   if (k.state === "ESCALATED_L2") buttons.push(btn("take", async () => { const res = await act(id, "take"); if (res.ok && !v.assigneeId) await act(id, "update", { assigneeId: meId }); }, "alt"));
   if (k.state === "IN_PROGRESS_L2") buttons.push(btn("resolve", () => act(id, "resolve"), "alt"));
-  if (k.state === "RESOLVED_L2") buttons.push(btn("close", () => act(id, "close"), "alt"));
+  if (k.state === "RESOLVED_L2") {
+    const why = el("input", { maxLength: 500 });
+    buttons.push(el("label", { textContent: t("close_reason") }), why, btn("close", () => act(id, "close", { reason: why.value }), "alt"));
+  }
 
   const levels = ["high", "medium", "low"].map((x) => [x, t("lv_" + x)]);
   const fields = el("div", { className: "row" },
@@ -62,9 +67,9 @@ async function openTicket(id, keepScroll) {
     el("button", { type: "button", className: "alt", textContent: t("back"), on: { click: () => { opened = null; box.hidden = true; } } }),
     el("h2", { textContent: "#" + k.id + " · " + stateLabel(k.state) + " · " + v.priority + " · " + k.level }),
     el("p", {}, el("strong", { textContent: t("requester") + ": " }), v.requesterName || "—"),
-    el("p", { textContent: k.summary }), sla, link("reopen_of", v.reopenOf), link("reopened_as", v.reopenedAs), link("merged_into", v.mergedInto),
+    el("p", { textContent: k.summary }), sla, v.closure ? el("p", { className: "mute", textContent: t("closure_" + v.closure.kind) + (v.closure.reason ? ": " + v.closure.reason : "") + (v.closure.byName ? " — " + v.closure.byName : "") }) : null, link("reopen_of", v.reopenOf), link("reopened_as", v.reopenedAs), link("merged_into", v.mergedInto),
     ...(v.duplicates.length ? v.duplicates.map((n) => link("duplicates", n)) : []),
-    fields, el("div", {}, ...buttons), note,
+    fields, el("div", {}, ...buttons), note, mfa,
     ...repairBox(v.repair), ...routesBox(v.routes), ...labBox({ ...v, id, state: k.state }, { done }), ...dialogBox(v), ...commentsBox({ ...v, id }, { staff: true, done }), ...attachmentsBox({ ...v, id }, { closed: DONE.includes(k.state), done }), ...tail,
     el("details", {}, el("summary", { textContent: t("tech_details") }),
       ...section("L2 Handoff Bundle", k.handoff), ...section("L2 summary", k.l2Summary), ...section("Proposed fix", k.proposedFix), ...section("Diagnostics", k.diagnostics), ...section("Attempts", k.attempts), ...section("Runs", k.runs), ...section("Remote sessions", k.remoteSessions), ...section("History", k.events))].filter(Boolean)); // replaceChildren would print "null"

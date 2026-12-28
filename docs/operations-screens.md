@@ -2,7 +2,7 @@
 
 Evidence level: **simulated**. No Windows machine, no real patch, no real network scan.
 
-Enabled only with `VD_OPS=1`. The app refuses to start with it when `VD_ENV=production`, or when `HOST` is not loopback (`127.0.0.1`, `localhost`, `::1`), even if `VD_ENV` is unset.
+Enabled only with `VD_OPS=1`. The app refuses to start with it when `VD_ENV=production`, or when `HOST` is not loopback (`127.0.0.1`, `localhost`, `::1`), even if `VD_ENV` is unset. It is also refused when `VD_ENV` is anything other than empty, `development` or `test` (so never on staging), or when `VD_ORIGIN` is not a loopback address. This cannot detect a proxy or tunnel that nobody declared: never put one in front of a server with `VD_OPS=1`.
 
 ```
 VD_OPS=1 npm start        # then sign in and open /app/ops
@@ -30,7 +30,9 @@ Only devices the server itself marked as simulated count; a device cannot claim 
 
 A tick box makes the repair fail, to show that the ticket stays open and a new attempt needs a new approval. The kill switch (by repair `spooler` or `disk_cleanup`, by company, or the whole platform) refuses request, approval and run; an approval given before a stop or a release stays dead. Each step writes an internal note on the ticket. The run is refused if its audit entry cannot be written.
 
-The ordinary desk buttons still let a person resolve or close any ticket by hand, including these; that is a person's decision, not a verified repair. Approval here does not ask for an MFA step-up: it must before anything real runs.
+The ordinary desk buttons still let a person resolve or close any ticket by hand, including these. Closing by hand needs a reason and is recorded as manual, not verified; the journey then shows the ticket as finished by hand.
+
+Every approval (journey, patch, remote session, desk `approve`/`decide`) and a lab run needs an MFA step-up younger than 5 minutes. Rejecting does not.
 
 ## Patch journey in a demo
 The planner cannot approve. Add a technician on the onboarding page, let them plan and dry-run, then approve and apply as the lead.

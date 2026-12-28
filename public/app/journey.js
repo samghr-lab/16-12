@@ -1,4 +1,4 @@
-import { api, say, t, el, $, onLang, paint } from "/app/common.js";
+import { api, say, t, el, $, stepUpBox, onLang, paint } from "/app/common.js";
 import { bootOps, get, table, tr, title } from "/app/ops-common.js";
 const s = await bootOps(["lead", "technician"]);
 let data = null;
@@ -38,4 +38,4 @@ function render() {
   $("items").replaceChildren(...(data.items.length ? data.items.map(card) : [el("p", { className: "mute", textContent: t("empty") })]));
 }
 async function load() { const r = await get("journey"); if (r) data = r; render(); paint(); }
-if (s) { onLang(render); await load(); }
+if (s) { if (s.user.role === "lead") { $("mfa").hidden = false; stepUpBox($("mfa")); } onLang(render); await load(); }
