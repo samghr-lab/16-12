@@ -105,7 +105,7 @@ await link("8. المسؤول يوافق ← الإصلاح يُنفَّذ ← �
 });
 await link("9. التقني يحلّ ويغلق ← الموظف يرى التذكرة مغلقة", async () => {
   await tech.call("/api/desk/tickets/" + ticketId + "/comment", { text: "جرّب الطباعة من فضلك", visibility: "public" });
-  await tech.call("/api/desk/tickets/" + ticketId + "/resolve", {}); await tech.call("/api/desk/tickets/" + ticketId + "/close", {});
+  await tech.call("/api/desk/tickets/" + ticketId + "/resolve", {}); await tech.call("/api/desk/tickets/" + ticketId + "/close", { reason: "resolved and checked by the technician" });
   const e = await emp.call("/api/desk/tickets/" + ticketId); want(e.record.state === "CLOSED", e.record.state);
 });
 for (const [n, repair, text] of [[10, "audio", "لا صوت في الحاسوب"], [11, "dhcp", "لا يوجد انترنت"], [12, "time_sync", "لا استطيع تسجيل الدخول"], [13, "disk_cleanup", "الحاسوب بطيء والقرص ممتلئ"], [14, "teams_cache", "مشكلة في teams برك الصوت"]]) {

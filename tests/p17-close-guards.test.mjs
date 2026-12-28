@@ -61,6 +61,9 @@ test("P17-3 closing by hand needs a reason and is recorded as not verified; the 
     assert.equal((await desk(tech, own, "escalate", { reasons: ["needs_triage"] })).status, 200); for (const a of ["take", "resolve"]) assert.equal((await desk(tech, own, a)).status, 200, a);
     assert.equal((await desk(tech, own, "close", { reason: "cable replaced, secret note" })).status, 200);
     assert.ok(!(await emp.call("GET", "/api/desk/tickets/" + own)).text.includes("secret note"), "the reason is staff text");
+    const open = async (text) => { const t = (await emp.call("POST", "/api/desk/tickets", { description: text })).data.ticketId; assert.equal((await desk(tech, t, "escalate", { reasons: ["needs_triage"] })).status, 200); return t; };
+    const kept = await open("printer offline"), copy = await open("printer is offline again"); assert.equal((await desk(tech, copy, "merge", { into: kept })).status, 200);
+    d = await record(copy); assert.deepEqual([d.record.state, d.view.closure.kind, d.view.closure.byName], ["CLOSED", "duplicate", "Tech One"]);
     const second = await broken(); assert.equal((await act(tech, "request", { ticketId: second })).status, 200); assert.equal((await act(lead, "approve", { ticketId: second })).status, 200);
     assert.equal((await act(tech, "run", { ticketId: second })).data.stage, "verified"); assert.equal((await act(tech, "close", { ticketId: second })).status, 200);
     d = await record(second); assert.equal(d.view.closure.kind, "verified_simulated");
