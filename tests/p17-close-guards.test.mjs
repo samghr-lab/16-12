@@ -69,3 +69,24 @@ test("P17-3 closing by hand needs a reason and is recorded as not verified; the 
     d = await record(second); assert.equal(d.view.closure.kind, "verified_simulated");
   } finally { await w.app.close(); }
 });
+
+test("P17-4 VD_LAB_REPAIR has the same guards as VD_OPS", async () => {
+  const start = (extra) => buildApp({ ...injected, env: { VD_LAB_REPAIR: "1", HOST: "127.0.0.1", VD_STORE_KEYS: "k1:" + Buffer.alloc(32, 1).toString("base64"), VD_STORE_KEY_CURRENT: "k1", ...extra }, dataDir: fs.mkdtempSync(path.join(os.tmpdir(), "vdl-")) });
+  for (const e of ["staging", "preprod", "production"]) await assert.rejects(() => start({ VD_ENV: e }), /VD_LAB_REPAIR=1 is a lab mode/, e);
+  await assert.rejects(() => start({ VD_ORIGIN: "https://velohood.example" }), /VD_ORIGIN must be a loopback address/);
+  await assert.rejects(() => start({ HOST: "0.0.0.0" }), /loopback HOST/);
+  for (const ok of [{}, { VD_ENV: "test", VD_ORIGIN: "http://127.0.0.1:8787" }]) await assert.rejects(() => start(ok), /not bootstrapped/, JSON.stringify(ok));
+});
+
+test("P17-5 changing the policy needs a recent MFA step-up; reading it does not", async () => {
+  const { w, lead, tech, stale, fresh } = await setup();
+  try {
+    const revision = (await lead.call("GET", "/api/policy")).data.revision, body = { revision, matrix: { version: 1, default: "APPROVAL_L2", entries: { "fix:dns": "AUTO_L1" } } };
+    stale();
+    assert.equal((await lead.call("GET", "/api/policy")).status, 200);
+    const r = await lead.call("PUT", "/api/policy", body); assert.deepEqual([r.status, r.data.error], [403, "mfa_required"], r.text);
+    assert.equal((await lead.call("GET", "/api/policy")).data.revision, revision, "nothing was written");
+    assert.equal((await tech.call("PUT", "/api/policy", body)).data.error, "lead_only");
+    await fresh(); const ok = await lead.call("PUT", "/api/policy", body); assert.equal(ok.status, 200, ok.text);
+  } finally { await w.app.close(); }
+});

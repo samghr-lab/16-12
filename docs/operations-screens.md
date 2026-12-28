@@ -32,7 +32,9 @@ A tick box makes the repair fail, to show that the ticket stays open and a new a
 
 The ordinary desk buttons still let a person resolve or close any ticket by hand, including these. Closing by hand needs a reason and is recorded as manual, not verified; the journey then shows the ticket as finished by hand.
 
-Every approval (journey, patch, remote session, desk `approve`/`decide`) and a lab run needs an MFA step-up younger than 5 minutes. Rejecting does not.
+Every approval (journey, patch, remote session, desk `approve`/`decide`) a lab run and a policy change need an MFA step-up younger than 5 minutes. Rejecting does not.
+
+`VD_LAB_REPAIR=1` is refused under the same `HOST`, `VD_ENV` and `VD_ORIGIN` rules as `VD_OPS=1`.
 
 ## Patch journey in a demo
 The planner cannot approve. Add a technician on the onboarding page, let them plan and dry-run, then approve and apply as the lead.
