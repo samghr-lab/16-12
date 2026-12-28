@@ -12,29 +12,7 @@
     X-Content-Type-Options = "nosniff"
     Strict-Transport-Security = "max-age=31536000; includeSubDomains"
 
-# Self-service (/fix): strict security, no microphone.
-[[headers]]
-  for = "/fix/*"
-  [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
-    X-Frame-Options = "DENY"
-    Referrer-Policy = "no-referrer"
-    Permissions-Policy = "camera=(), microphone=(), geolocation=()"
-
-[[headers]]
-  for = "/fix/sw.js"
-  [headers.values]
-    Cache-Control = "no-cache"
-
-[[headers]]
-  for = "/fix/VeloDesk-Agent.ps1"
-  [headers.values]
-    Content-Type = "text/plain; charset=utf-8"
-    Content-Disposition = "attachment; filename=VeloDesk-Agent.ps1"
-    Cache-Control = "no-cache"
-
-
-# CSP for the marketing home, legal pages, audit and demo (no third-party code).
+# CSP for the marketing home, legal pages and audit (no third-party code).
 [[headers]]
   for = "/"
   [headers.values]
@@ -54,10 +32,6 @@
     Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; connect-src 'self'; form-action 'self'"
 [[headers]]
   for = "/audit/*"
-  [headers.values]
-    Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; connect-src 'self'; form-action 'none'"
-[[headers]]
-  for = "/demo/*"
   [headers.values]
     Content-Security-Policy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; frame-ancestors 'none'; base-uri 'none'; connect-src 'self'; form-action 'none'"
 [[headers]]
@@ -88,12 +62,6 @@
   to = "/#business"
   status = 302
   force = true
-
-[[headers]]
-  for = "/demo/*"
-  [headers.values]
-    Referrer-Policy = "strict-origin-when-cross-origin"
-    Permissions-Policy = "camera=(), microphone=(), geolocation=()"
 
 [[headers]]
   for = "/health/Collect-VeloDesk.ps1"

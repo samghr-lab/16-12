@@ -59,14 +59,9 @@ test("EA-02 static properties of the Agent: it uploads nothing, evaluates nothin
   assert.doesNotMatch(code, /RestoreRule\s*=\s*'log_override'/, "block is the default");
   assert.match(src, /\[ValidateSet\('block','log_override'\)\]\[string\]\$RestoreRule='block'/);
 });
-test("EA-03 the Phase 1 Agent and the sealed files are untouched by this station", () => {
-  const seal = JSON.parse(fs.readFileSync("public/MANIFEST.json", "utf8")); const sha = (f) => crypto.createHash("sha256").update(fs.readFileSync(f)).digest("hex");
-  assert.equal(sha("public/fix/VeloDesk-Agent.ps1"), seal.files["public/fix/VeloDesk-Agent.ps1"].sha256);
-  assert.ok(!fs.existsSync("public/fix/VeloDesk-EndpointAgent.ps1"), "the new agent is not served by the site");
-});
-test("EA-03b the Phase 1 Agent confirms with a CASE-SENSITIVE YES (-cne), and the seal covers the file as it now is (owner decision 2026-11-23: PowerShell -ne is case-insensitive, so 'yes' used to run the command)", () => {
-  const ps1 = fs.readFileSync("public/fix/VeloDesk-Agent.ps1", "utf8"); assert.match(ps1, /Read-Host 'Type YES to run it, anything else cancels'\)-cne 'YES'/); assert.doesNotMatch(ps1, /-ne 'YES'/);
-  const seal = JSON.parse(fs.readFileSync("public/MANIFEST.json", "utf8")); assert.equal(seal.files["public/fix/VeloDesk-Agent.ps1"].sha256, crypto.createHash("sha256").update(fs.readFileSync("public/fix/VeloDesk-Agent.ps1")).digest("hex")); assert.ok(seal.version >= 2, "re-sealed: the version moved");
+test("EA-03 the Endpoint Agent is not served by the site", () => {
+  const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(d + "/" + e.name) : [e.name]));
+  assert.ok(!walk("public").some((n) => /Agent\.ps1$/i.test(n)));
 });
 test("EA-04 canonical JSON: the Agent's PowerShell output is byte-identical to the server's canonicalJson for every shared vector", (t) => {
   if (needPwsh(t)) return; runCore();

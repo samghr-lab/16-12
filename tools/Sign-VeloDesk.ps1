@@ -73,7 +73,7 @@ function Test-VdSignedFile([string]$Path,[string]$ExpectedThumbprint){
 if($MyInvocation.InvocationName -eq '.'){return}   # dot-sourced by the tests: functions only, nothing runs
 
 $root = if($Root){$Root}else{Split-Path -Parent $PSScriptRoot}
-$files = @("public\health\Collect-VeloDesk.ps1","public\audit\VeloDesk-Export.ps1","public\fix\VeloDesk-Agent.ps1") | ForEach-Object { Join-Path $root $_ } | Where-Object { Test-Path $_ }
+$files = @("public\health\Collect-VeloDesk.ps1","public\audit\VeloDesk-Export.ps1") | ForEach-Object { Join-Path $root $_ } | Where-Object { Test-Path $_ }
 
 $onWin = ($env:OS -eq 'Windows_NT'); $pfxNow = if($PfxPath){$PfxPath}else{$env:VD_SIGNING_PFX}
 $aclEntries = $null; $curSid = ''
