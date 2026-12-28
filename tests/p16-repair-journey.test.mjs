@@ -26,10 +26,11 @@ async function setup() {
   const item = async (ticketId) => (await view()).items.find((x) => x.ticketId === ticketId);
   const desk = async (id) => (await lead.call("GET", "/api/desk/tickets/" + id)).data;
   const tick = (ms = 1000) => w.skip(ms);
+  const mfa = async () => { tick(31_000); await lead.stepUp(); };   // approval needs a step-up younger than 5 minutes
   const stop = (action) => lead.call("POST", "/api/killswitch", { action, scope: "repair", fixId: "spooler" });
   const broken = async (repair = "spooler", extra = {}) => { const r = await act(lead, "fault", { deviceId: await device("sim-pc-01"), repair, ...extra }); assert.equal(r.status, 200, r.text); return r.data.ticketId; };
-  const approved = async (id) => { assert.equal((await act(tech, "request", { ticketId: id })).status, 200); assert.equal((await act(lead, "approve", { ticketId: id })).status, 200); };
-  return { w, lead, tech, view, act, device, item, desk, tick, stop, broken, approved };
+  const approved = async (id) => { await mfa(); assert.equal((await act(tech, "request", { ticketId: id })).status, 200); assert.equal((await act(lead, "approve", { ticketId: id })).status, 200); };
+  return { w, lead, tech, view, act, device, item, desk, tick, mfa, stop, broken, approved };
 }
 
 test("P16-1 whole journey: fault, critical alert ticket, request, approval by another person, run, employee check, closure", async () => {
@@ -95,10 +96,10 @@ test("P16-3 guards: own request, expired approval, employee says no, real device
 });
 
 test("P16-4 the kill switch stops a request, an approval and a run; releasing it does not revive an approval", async () => {
-  const { w, lead, tech, act, item, desk, tick, stop, broken, approved } = await setup();
+  const { w, lead, tech, act, item, desk, tick, mfa, stop, broken, approved } = await setup();
   try {
     const id = await broken();
-    assert.equal((await act(tech, "request", { ticketId: id })).status, 200); tick(); assert.equal((await stop("stop")).status, 200);
+    await mfa(); assert.equal((await act(tech, "request", { ticketId: id })).status, 200); tick(); assert.equal((await stop("stop")).status, 200);
     assert.equal((await act(lead, "approve", { ticketId: id })).data.error, "kill_switch", "no approval while the switch is on");
     assert.equal((await stop("release")).status, 200); tick();
     await approved(id); tick(); assert.equal((await stop("stop")).status, 200); tick();

@@ -1,4 +1,4 @@
-import { api, say, t, el, $, onLang, paint } from "/app/common.js";
+import { api, say, t, el, $, stepUpBox, onLang, paint } from "/app/common.js";
 import { bootOps, get, table, tr, title } from "/app/ops-common.js";
 const s = await bootOps(["lead", "technician"]);
 let data = {};
@@ -29,4 +29,4 @@ function render() {
     tr(j.patchId, j.state, el("span", { textContent: j.results.map((r) => name(r.deviceId) + (r.result ? " (" + r.result + ")" : "")).join("، ") }), el("span", {}, ...actions(j))))));
 }
 async function load() { const [patches, assets] = await Promise.all([get("patches"), get("assets")]); data = { patches, assets }; chosen.clear(); render(); paint(); }
-if (s) { onLang(render); await load(); }
+if (s) { if (s.user.role === "lead") { $("mfa").hidden = false; stepUpBox($("mfa")); } onLang(render); await load(); }

@@ -20,7 +20,7 @@ async function stack() {
   const emp = { actor: "employee", personId: P.emp }, other = { actor: "employee", personId: P.tech1 }, tech = { actor: "l2_engineer", personId: P.tech1 }, lead = { actor: "it_approver", personId: P.lead1 };
   const call = async (as, p, body, method = body ? "POST" : "GET") => { const r = await api({ as, method, path: "/api/desk/" + p, headers: {}, body: body ? JSON.stringify(body) : "" }); return { status: r.status, ...JSON.parse(r.body) }; };
   const ticket = async () => { const t = await desk.openRaw({ description: "printer does nothing", requester: { personId: P.emp }, openedBy: P.emp }); await desk.escalate(t.ticketId, ["needs_triage"]); return t.ticketId; };
-  const finish = async (id) => { for (const a of ["take", "resolve", "close"]) assert.equal((await call(tech, `tickets/${id}/${a}`, {})).status, 200, a); };
+  const finish = async (id) => { for (const a of ["take", "resolve", "close"]) assert.equal((await call(tech, `tickets/${id}/${a}`, a === "close" ? { reason: "fixed by hand on the phone" } : {})).status, 200, a); };
   return { w, desk, call, ticket, finish, emp, other, tech, lead, P };
 }
 
