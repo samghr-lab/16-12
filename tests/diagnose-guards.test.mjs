@@ -62,7 +62,7 @@ test("overLimit fails open on a storage error (public endpoints stay up)", async
 test("redact: removes the VALUES of secret env vars but keeps the variable NAME", async () => {
   setEnv({ GROQ_API_KEY: "gsk_" + "a1B2c3D4e5F6g7H8i9J0k1L2", SOME_PASSWORD: "hunter2hunter2" });
   const { redact } = await (await makeInstance()).lib();
-  const out = redact(`failed with ${GEMINI_SECRET} and ${AUTH_SECRET} and gsk_a1B2c3D4e5F6g7H8i9J0k1L2 and hunter2hunter2`);
+  const out = redact(`failed with ${GEMINI_SECRET} and ${AUTH_SECRET} and ${"gs" + "k_a1B2c3D4e5F6g7H8i9J0k1L2"} and hunter2hunter2`);
   assert.ok(out.includes("[redacted:GEMINI_API_KEY_1]")); assert.ok(out.includes("[redacted:AUTH_SECRET]"));
   assert.ok(out.includes("[redacted:GROQ_API_KEY]")); assert.ok(out.includes("[redacted:SOME_PASSWORD]"));
   for (const s of [GEMINI_SECRET, AUTH_SECRET, "hunter2hunter2", "a1B2c3D4e5F6g7H8"]) assert.ok(!out.includes(s));
@@ -71,7 +71,7 @@ test("redact: removes the VALUES of secret env vars but keeps the variable NAME"
 test("redact: well-known secret SHAPES are removed even when they are not in the environment", async () => {
   const { redact } = await (await makeInstance()).lib();
   const cases = [
-    "key AIzaSyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q",
+    "key AI" + "zaSyA1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q",
     "Authorization: Bearer abcDEF123456.ghiJKL7890-xyz",
     "x-goog-api-key: SuperSecretValue123",
     "password=hunter2hunter2&x=1",
