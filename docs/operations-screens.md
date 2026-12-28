@@ -18,6 +18,8 @@ VD_OPS=1 npm start        # then sign in and open /app/ops
 ## Demo fleet
 The lead button on `/app/ops` calls `POST /api/ops/sim/seed`. It enrols eight devices `sim-pc-01` to `sim-pc-08` through the device registry and throws their private keys away, so nothing can authenticate as one of them. It then writes synthetic readings, missing patches, network sightings and security events. Alerts and findings open tickets. Running it again refreshes the readings; it adds no devices and does not undo an applied patch. It does put the fixed faults back (disk on `sim-pc-02`, spooler on `sim-pc-03`).
 
+Only devices the server itself marked as simulated count; a device cannot claim it. A data directory seeded before this change has no mark: start the demo with a fresh `VD_DATA_DIR`.
+
 ## Repair journey in a demo
 1. Break something on `/app/journey` (stopped Print Spooler, or an almost full disk). A critical alert opens a P1 ticket.
 2. A technician or the lead asks for the repair.

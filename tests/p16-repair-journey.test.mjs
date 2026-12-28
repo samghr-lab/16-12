@@ -9,6 +9,9 @@ import { createAlertTickets } from "../lib/platform/mon-alert-tickets.mjs";
 import { createMemoryStore as memoryStore } from "../lib/store/cas-store.mjs";
 import { createSimJourney } from "../lib/platform/sim-journey.mjs";
 import { createTelemetryService } from "../lib/platform/mon-telemetry.mjs";
+import { createDeviceRegistry } from "../lib/identity/device.mjs";
+import { newDeviceKey } from "../lib/integrity/signed-result.mjs";
+import { createSimSeeder } from "../lib/platform/ops-sim-seed.mjs";
 import { NO_KILL_SWITCH } from "../lib/platform/kill-switch.mjs";
 
 async function setup() {
@@ -136,9 +139,9 @@ test("P16-6 a warning that turns critical raises the desk ticket priority, and n
 test("P16-7 only simulator devices are touched; no run without the audit entry; a healthy device needs no repair", async () => {
   const store = memoryStore(), tenantId = "company-a", desk = createNativeDesk({ store, tenantId }), telemetry = createTelemetryService({ store }), alertTickets = createAlertTickets({ store, tenantId, desk });
   const sim = "dv_" + "1".repeat(32), real = "dv_" + "2".repeat(32);
-  const devices = { listByTenant: async () => [{ deviceId: sim, hostname: "sim-pc-01", osBuild: "SIMULATED", state: "active" }, { deviceId: real, hostname: "sim-pc-02", osBuild: "10.0.19045", state: "active" }] };
-  let auditUp = true;
-  const journey = createSimJourney({ store, tenantId, devices, desk, telemetry, alertTickets, killSwitch: NO_KILL_SWITCH, auditStrict: async () => { if (!auditUp) throw new Error("audit down"); } });
+  const devices = { listByTenant: async () => [{ deviceId: sim, hostname: "sim-pc-01", simulated: true, state: "active" }, { deviceId: real, hostname: "sim-pc-02", osBuild: "SIMULATED", state: "active" }] };
+  let auditUp = true; const logged = [];
+  const journey = createSimJourney({ store, tenantId, devices, desk, telemetry, alertTickets, killSwitch: NO_KILL_SWITCH, auditStrict: async (e) => { if (!auditUp) throw new Error("audit down"); logged.push(e.type); }, audit: (e) => logged.push(e.type) });
   const lead = { personId: "p-lead", role: "lead" }, tech = { personId: "p-tech", role: "technician" };
   for (const deviceId of [sim, real]) await telemetry.ingest({ tenantId, deviceId, source: "synthetic", facts: { disk_used_pct: 40 } });
   assert.equal((await journey.fault({ actor: tech, deviceId: real, repair: "disk_cleanup" })).error, "not_simulated_device");
@@ -153,9 +156,27 @@ test("P16-7 only simulator devices are touched; no run without the audit entry; 
   await telemetry.ingest({ tenantId, deviceId: sim, source: "synthetic", facts: { disk_used_pct: 40 } });
   assert.equal((await journey.run({ actor: tech, ticketId })).error, "not_needed");
   assert.equal((await journey.decide({ actor: lead, ticketId, approve: false })).error, "bad_state");
-  const other = "dv_" + "3".repeat(32); devices.listByTenant = async () => [{ deviceId: other, hostname: "sim-pc-03", osBuild: "SIMULATED", state: "active" }];
+  assert.ok(logged.includes("sim_repair_approve_intent") && logged.includes("sim_repair_approved") && !logged.includes("sim_repair_run_started"), logged.join(","));
+  assert.equal(logged.filter((x) => x === "sim_repair_run_intent").length, 0, "no run was attempted on a healthy device");
+  const other = "dv_" + "3".repeat(32); devices.listByTenant = async () => [{ deviceId: other, hostname: "sim-pc-03", simulated: true, state: "active" }];
   await telemetry.ingest({ tenantId, deviceId: other, source: "synthetic", facts: { disk_used_pct: 97 } });
   const opened = await journey.fault({ actor: tech, deviceId: other, repair: "disk_cleanup" });
   await telemetry.ingest({ tenantId, deviceId: other, source: "synthetic", facts: { disk_used_pct: 40 } });
   assert.equal((await journey.request({ actor: tech, ticketId: opened.ticketId })).error, "not_needed");
+});
+
+test("P16-8 a device cannot declare itself simulated, a demo name held by another device stops the seed, and nobody sets priority at creation", async () => {
+  const { w, lead, tech, view, desk } = await setup();
+  try {
+    const made = await lead.call("POST", "/api/desk/tickets", { description: "my mouse is slow", impact: "high", urgency: "high" }); assert.equal(made.status, 201, made.text);
+    assert.equal((await desk(made.data.ticketId)).view.priority, "P3");
+    assert.ok((await view(tech)).devices.length === 8);
+  } finally { await w.app.close(); }
+  const store = memoryStore(), tenantId = "company-a", devices = createDeviceRegistry({ store });
+  const boss = "p-lead"; assert.equal((await devices.addAllowList({ tenantId, hostnames: ["sim-pc-01"], actor: boss })).ok, true);
+  const t = await devices.issueEnrollmentToken({ tenantId, deviceClass: "managed", maxUses: 1, actor: boss });
+  const r = await devices.enroll({ token: t.token, publicKeyPem: newDeviceKey().publicKeyPem, keyStorage: "software", hostname: "sim-pc-01", osBuild: "SIMULATED", simulated: true }); assert.equal(r.ok, true, r.reason);
+  assert.notEqual((await devices.listByTenant(tenantId))[0].simulated, true);
+  const stub = {}, seeder = createSimSeeder({ store, tenantId, devices, telemetry: stub, alertTickets: stub, patch: stub, executor: stub, discovery: stub, security: stub });
+  assert.equal((await seeder.seed({ actor: { personId: boss, role: "lead" } })).error, "hostname_in_use");
 });
