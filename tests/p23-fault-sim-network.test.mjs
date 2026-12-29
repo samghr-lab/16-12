@@ -2,11 +2,14 @@
    The cross-check runs the real repair script under PowerShell with every system cmdlet faked: it proves the model and the script agree, not that either works on Windows. */
 import test from "node:test"; import assert from "node:assert/strict";
 import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import { spawnSync } from "node:child_process"; import { fileURLToPath } from "node:url";
-import { SCENARIOS, simulate, read, renewDhcp } from "../lib/platform/fault-sim.mjs";
+import { SCENARIOS, simulate as run, read, renewDhcp } from "../lib/platform/fault-sim.mjs";
+import { decide } from "../scenario-gym/lib/engine.mjs";
+import { TREES } from "../scenario-gym/trees/index.mjs";
 import { repairFor } from "../lib/platform/repair-cards.mjs";
 import { PWSH } from "./helpers/ps-host.mjs";
 
 if (!PWSH && process.env.VELODESK_REQUIRE_PWSH) throw new Error("VELODESK_REQUIRE_PWSH is set but pwsh was not found");
+const simulate = (id) => run(id, { trees: TREES, decide });
 const DRV = path.join(path.dirname(path.dirname(fileURLToPath(import.meta.url))), "agent/repair/tests/Drive-Repair.ps1");
 
 test("P23-1 every scenario reaches its expected leaf, run result and ending", () => {
