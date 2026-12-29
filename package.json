@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "AI interview and language coach (FR/EN) with voice, registration and progress tracking",
+  "description": "VeloDesk IT support platform",
   "dependencies": {
     "@netlify/blobs": "^8.1.0",
     "pg": "8.13.1"
