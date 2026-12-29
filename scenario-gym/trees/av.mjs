@@ -18,6 +18,7 @@ export default { name: "av", version: "v1", source: "decision-tree-av-v1.md", en
     { id: "AV-ROOM", ref: "P3a", layer: 2, entries: ["د"], when: { wireless_display_fail: true, in_meeting_room: true }, to: "rooms", entry: "*" },
     { id: "AV-2.12", ref: "طبقة 2 · 12", layer: 2, entries: ["د"], when: { wireless_display_fail: true }, cls: "X", actions: ["wifi_direct_driver"] },
     { id: "AV-3.13", ref: "طبقة 3 · 13", layer: 3, entries: ["د"], when: { clean_driver_reinstall_needed: true }, cls: "X", actions: ["display_driver_clean_reinstall"], approval: "approver" },
+    { id: "AV-PERIPH", ref: "P4", layer: 2, entries: "*", when: { peripheral_dead: true }, cls: "G", actions: ["peripheral_check"] },
     { id: "AV-KBD", ref: "P3a", layer: 2, entries: "*", when: { wireless_kbd_lag: true }, cls: "G", actions: ["kbd_receiver_repair"] },
     { id: "AV-3.14", ref: "طبقة 3 · 14", layer: 3, entries: "*", when: { hw_dead_confirmed: true }, cls: "E", actions: ["escalate:hardware"], evidence: ["hw_evidence"] },
   ] };

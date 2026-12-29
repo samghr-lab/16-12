@@ -2,6 +2,12 @@
 export default { name: "printer", version: "v2.2", source: "decision-tree-printer-v1.md (v2.2)", entries: ["أ", "ب", "ج", "د"],
   verify: ["paper_print_by_user"],
   leaves: [
+    { id: "PR-UPD-DRV", ref: "P4", layer: 0, entries: ["ب"], when: { driver_bad: true, printer_vanishes_after_update: true }, cls: "X", actions: ["driver_install_compatible"], approval: "approver" },
+    { id: "PR-BYNAME", ref: "P4", layer: 0, entries: "*", when: { printer_ip_changes_after_router_restart: true }, cls: "G", actions: ["printer_by_name"] },
+    { id: "PR-USBPORT", ref: "P4", layer: 0, entries: "*", when: { usb_unknown_device_after_port_move: true }, cls: "X", actions: ["usb_printer_redetect"], approval: "approver" },
+    { id: "PR-OFFFLAG", ref: "P4", layer: 0, entries: ["د"], when: { printer_prints_when_tested: true, offline_flag_set: true, snmp_false_offline: false }, cls: "X", actions: ["printer_online_reset"], approval: "approver" },
+    { id: "PR-GARBLED", ref: "P4", layer: 0, entries: ["ج"], when: { driver_bad: true, garbled_output: true }, cls: "X", actions: ["driver_reinstall"], approval: "approver" },
+    { id: "PR-JAM", ref: "P4", layer: 0, entries: "*", when: { paper_jam_same_spot: true }, cls: "E", actions: ["escalate:field_visit"], evidence: ["jam_count", "jam_position"] },
     { id: "PR-VIS-GPO", ref: "فرع الرؤية · 2", layer: 0, entries: ["ب"], when: { gpo_published: true }, cls: "G", actions: ["policy_evidence_pack"] },
     { id: "PR-VIS-SRV", ref: "فرع الرؤية · 3", layer: 0, entries: ["ب"], when: { server_refuses_install: true }, cls: "E", actions: ["escalate:manager"] },
     { id: "PR-DEF-POLICY", ref: "P3a", layer: 0, entries: "*", when: { default_printer_wrong: true, default_forced_by_policy: true }, cls: "E", actions: ["escalate:admin"], evidence: ["policy_name"] },
