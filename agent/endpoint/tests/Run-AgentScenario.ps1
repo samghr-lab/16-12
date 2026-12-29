@@ -33,7 +33,7 @@ $global:VDT=@{ admin=[bool]$sc.admin; answer=[string]$sc.answer; svc=$svc; point
  key=[System.Security.Cryptography.ECDsa]::Create([System.Security.Cryptography.ECCurve]::CreateFromFriendlyName('nistP256')); sc=$sc; card=$card; exits=$exits
  tempCount=$(if($null -ne $sc.tempBefore){[int]$sc.tempBefore}else{0}) }
 # Phase 2: the slow fix measures first-level items in %TEMP% (read-only). The simulated folder holds tempBefore items; Remove-Item leaves tempAfter of them. tempUnmeasurable = the listing fails.
-$env:TEMP=$(if($sc.tempUnmeasurable){''}else{$OutDir})
+$env:TEMP=$OutDir
 # Phase 3: simulated measurable state. Every measurement has a "before" and an "after" value; the phase flips to "after" the first time a step-type command runs (the Agent measures BEFORE the steps and AFTER them).
 $env:windir=(Join-Path $OutDir 'Windows')   # a plain path: Join-Path on Linux has no C: drive
 $global:VDT.phase=0; $global:VDT.pid=1000; $global:VDT.sid=[System.Diagnostics.Process]::GetCurrentProcess().SessionId
@@ -69,8 +69,8 @@ function global:Get-Service{[CmdletBinding()]param($Name) $s=$global:VDT.svc[$Na
 function global:Stop-Service{[CmdletBinding()]param($Name,[switch]$Force) T "Stop-Service $Name"; $global:VDT.svc[$Name]='Stopped'}
 function global:Start-Service{[CmdletBinding()]param($Name) T "Start-Service $Name"; if($global:VDT.sc.startNoop){return}; if($global:VDT.sc.startFails){Write-Error "Cannot start service $Name"; return}; $global:VDT.svc[$Name]='Running'}
 function global:Restart-Service{[CmdletBinding()]param($Name,[switch]$Force) T "Restart-Service $Name"; if($global:VDT.sc.restartFails){$global:VDT.svc[$Name]='Stopped'; Write-Error "Failed to start service $Name"; return}; $global:VDT.svc[$Name]='Running'}
-function global:Get-ChildItem{[CmdletBinding()]param($LiteralPath,[switch]$Force) T 'Get-ChildItem'; if([string]$LiteralPath -like '*spool*'){ if($global:VDT.sc.spoolUnmeasurable){throw 'cannot list the spool folder'}; $n=[int](Pair 'spool' 3 0); for($i=0;$i -lt $n;$i++){New-Object PSObject -Property @{Name="j$i"}}; return }; if($global:VDT.sc.tempUnmeasurable){throw 'cannot list the folder'}; $n=[int]$global:VDT.tempCount; for($i=0;$i -lt $n;$i++){New-Object PSObject -Property @{Name="f$i"}}}
-function global:Remove-Item{[CmdletBinding()]param($Path,[switch]$Recurse,[switch]$Force) T 'Remove-Item'; if($null -ne $global:VDT.sc.tempAfter){$global:VDT.tempCount=[int]$global:VDT.sc.tempAfter}
+function global:Get-ChildItem{[CmdletBinding()]param($LiteralPath,[switch]$Force) T 'Get-ChildItem'; if([string]$LiteralPath -like '*spool*'){ if($global:VDT.sc.spoolUnmeasurable){throw 'cannot list the spool folder'}; $n=[int](Pair 'spool' 3 0); for($i=0;$i -lt $n;$i++){New-Object PSObject -Property @{Name="j$i"}}; return }; if($global:VDT.sc.tempUnmeasurable -and (Get-PSCallStack)[1].FunctionName -eq 'Get-VdTempCount'){throw 'cannot list the folder'}; $n=[int]$global:VDT.tempCount; for($i=0;$i -lt $n;$i++){New-Object PSObject -Property @{Name="f$i";FullName=(Join-Path $env:TEMP "f$i");Attributes='Normal';PSIsContainer=$false;LastWriteTime=(Get-Date).AddDays(-30)}}}
+function global:Remove-Item{[CmdletBinding()]param($Path,$LiteralPath,[switch]$Recurse,[switch]$Force) T 'Remove-Item'; if($null -ne $global:VDT.sc.tempAfter){$global:VDT.tempCount=[int]$global:VDT.sc.tempAfter}
  if($global:VDT.sc.interruptAt -eq 'Remove-Item'){throw (New-Object System.Management.Automation.PipelineStoppedException)}
  if($global:VDT.sc.removeFails){Write-Error 'The process cannot access the file because it is being used by another process.'}}
 function global:Stop-Process{[CmdletBinding()]param($Name,[switch]$Force) T "Stop-Process $Name"; if($global:VDT.sc.explorerSurvives){return}; $global:VDT.explorerUp=$false; $global:VDT.explorerPolls=0}

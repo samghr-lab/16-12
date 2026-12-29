@@ -24,7 +24,7 @@ $ErrorActionPreference='Continue'
 $F=@{
  dns=@{a=$true;r='low';d='Clear the DNS cache';c='ipconfig /flushdns'}
  network=@{a=$true;r='high';d='Renew the network connection (you may disconnect for a few seconds; restart afterwards)';c='ipconfig /release; ipconfig /renew; ipconfig /flushdns; netsh winsock reset'}
- slow=@{a=$false;r='medium';d='Delete temporary files in your own TEMP folder';c='Remove-Item "$env:TEMP\*" -Recurse -Force'}
+ slow=@{a=$false;r='medium';d='Delete files older than 7 days in your own TEMP folder';c='Get-Item -LiteralPath $env:TEMP -Force|%{if($_.Attributes -match ''ReparsePoint''){throw ''temp_is_a_link''};$t=[Collections.Stack]@($_);while($t.Count){foreach($i in Get-ChildItem -LiteralPath $t.Pop().FullName -Force){if($i.Attributes -match ''ReparsePoint''){}elseif($i.PSIsContainer){$t.Push($i)}elseif($i.LastWriteTime -lt (Get-Date).AddDays(-7)){Remove-Item -LiteralPath $i.FullName -Force}}}}'}
  audio=@{a=$true;r='low';d='Restart the Windows audio service';c='Restart-Service Audiosrv -Force'}
  explorer=@{a=$false;r='low';d='Restart the Windows desktop and taskbar (files are not touched)';c='Stop-Process -Name explorer -Force'}
  sfc=@{a=$true;r='low';d='Scan and repair damaged Windows system files (10-20 minutes)';c='sfc /scannow'}
@@ -56,6 +56,7 @@ $ToolOf=@{
  'stop-service'='powershell'
  'start-service'='powershell'
  'remove-item'='powershell'
+ 'get-item'='powershell'
  'stop-process'='powershell'
 }
 $ExitTable=@{

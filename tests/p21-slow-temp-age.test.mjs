@@ -60,7 +60,8 @@ for (const shell of SHELLS) {
     fs.rmSync(f.root, { recursive: true, force: true });
   });
 }
-test("slow: the command is one step with a known tool", () => {
+test("slow: the command is one step with a known tool, and short enough for the result parser (400)", () => {
+  assert.ok(byId.slow.cmd.length <= 400, String(byId.slow.cmd.length));
   const steps = stepsOf(byId.slow.cmd);
   assert.equal(steps.length, 1); assert.equal(toolOfStep(steps[0]), "powershell");
 });
