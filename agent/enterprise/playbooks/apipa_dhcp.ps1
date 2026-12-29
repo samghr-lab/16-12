@@ -1,11 +1,28 @@
-# apipa_dhcp: renew the lease of the adapters that hold a 169.254 address. Static adapters are never touched.
-@{ scope='device'; restorePoint=$false; summary='enable DHCP client if stopped, then renew the lease on self-assigned adapters'
+# apipa_dhcp: release and renew ONLY the DHCP adapters that hold a 169.254 address. Static and healthy adapters are never touched; a disabled DHCP service is refused (escalate), never re-enabled.
+@{ scope='device'; restorePoint=$false; summary='renew the lease of the self-assigned DHCP adapters only'
  preconditions={ param($p)
   if((Get-VdeApipa) -ne $true){'no_self_assigned_address'}
-  elseif(@(Get-NetAdapter -Physical | Where-Object{$_.Status -eq 'Up'} | Where-Object{ (Get-NetIPInterface -InterfaceIndex $_.ifIndex -AddressFamily IPv4).Dhcp -eq 'Enabled' }).Count -eq 0){'static_address_adapter'} }
- snapshot={ param($p) @{ dhcpService=(Get-VdeServiceWord 'Dhcp') } }
+  else {
+   $svc=Get-VdeServiceWord 'Dhcp'
+   if($svc -eq 'disabled'){'dhcp_service_disabled_escalate'}
+   elseif($null -eq $svc){'dhcp_service_state_unknown'}
+   else {
+    $names=@(Get-NetAdapter -Physical | Where-Object{$_.Status -eq 'Up' -and (Get-NetIPInterface -InterfaceIndex $_.ifIndex -AddressFamily IPv4).Dhcp -eq 'Enabled' -and @(Get-NetIPAddress -InterfaceIndex $_.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object{$_.IPAddress -like '169.254.*'}).Count -gt 0} | ForEach-Object{[string]$_.Name})
+    if($names.Count -eq 0){'static_address_adapter'}
+    elseif(@($names | Where-Object{$_ -match '[*?]'}).Count -gt 0){'adapter_name_has_wildcard'}   # ipconfig would treat it as a pattern
+   } } }
+ snapshot={ param($p)
+  $names=@(Get-NetAdapter -Physical | Where-Object{$_.Status -eq 'Up' -and (Get-NetIPInterface -InterfaceIndex $_.ifIndex -AddressFamily IPv4).Dhcp -eq 'Enabled' -and @(Get-NetIPAddress -InterfaceIndex $_.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object{$_.IPAddress -like '169.254.*'}).Count -gt 0} | ForEach-Object{[string]$_.Name})
+  @{ dhcpService=(Get-VdeServiceWord 'Dhcp'); adapters=$names } }
  apply={ param($p,$s)
-  if($s.dhcpService -ne 'running'){ Set-Service -Name Dhcp -StartupType Automatic -ErrorAction Stop; Start-Service -Name Dhcp -ErrorAction Stop }
-  & ipconfig.exe /release | Out-Null; & ipconfig.exe /renew | Out-Null }
- verify={ param($p,$s) Start-Sleep -Seconds 5; $v=Get-VdeApipa; if($null -eq $v){$null}else{ -not $v } }
- rollback={ param($p,$s) & ipconfig.exe /renew | Out-Null } }
+  if($s.dhcpService -ne 'running'){ Start-Service -Name Dhcp -ErrorAction Stop }
+  foreach($n in $s.adapters){ & ipconfig.exe /release $n | Out-Null; & ipconfig.exe /renew $n | Out-Null } }
+ verify={ param($p,$s)
+  Start-Sleep -Seconds 5
+  $unknown=$false
+  foreach($a in @(Get-NetAdapter -Physical | Where-Object{ $s.adapters -contains $_.Name })){
+   $ips=@(Get-NetIPAddress -InterfaceIndex $a.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object{$_.AddressState -eq 'Preferred'})
+   if($ips.Count -eq 0){ $unknown=$true } elseif(@($ips | Where-Object{$_.IPAddress -like '169.254.*'}).Count -gt 0){ return $false } }
+  if($unknown){ return $null }
+  $true }
+ rollback={ param($p,$s) foreach($n in $s.adapters){ & ipconfig.exe /renew $n | Out-Null } } }

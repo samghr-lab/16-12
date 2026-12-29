@@ -9,8 +9,6 @@
 | الإصلاح | التعارض |
 |---|---|
 | dns | مصدران للتأكيد: execution-policy يعتبر dns مؤكدًا من المالك، وfix-registry يبقيه غير مؤكَّد (review pending). |
-| dns | تحقق الـplaybook يرجّع نجاح إذا انقطع اتصال IP بعد الإصلاح: الفحص يرجّع «ما فماش عطل أسماء» وقت ما يفشل الاتصال، والـverify يعكسو. |
-| dhcp | الـplaybook يحرّر العناوين (release على كل بطاقات DHCP) قبل التجديد، وrepair-card وRepair.ps1 لا يحرّران أي عنوان. |
 | dhcp | الموافقة: البطاقة APPROVAL، لكن EnterpriseAgent يشغّل الـplaybook وحده وقت انقطاع المنصة إذا apipaSelfHeal مفعّل (معطّل افتراضيًا، ويشترط ملفًا موقّعًا). |
 | teams_cache | لاحقة النسخة الاحتياطية مختلفة (.vdbak- مقابل .velodesk-): undo متاع Repair.ps1 ما يلقاش نسخة الـplaybook. |
 | disk_cleanup | catalog slow يمسح TEMP المستخدم كامل بلا حد للعمر؛ Repair.ps1 والـplaybook يمسحو كان الأقدم من 7 أيام. |
@@ -25,8 +23,8 @@
 
 | الإصلاح | catalog | repair-cards | wave1-cards | playbook | risk | التعارضات | المنفّذ |
 |---|---|---|---|---|---|---|---|
-| dns | dns | - | dns | dns | low | 4 | endpoint_agent, playbook_runner |
-| dhcp | - | dhcp | apipa_dhcp | apipa_dhcp | low | 4 | repair_script, playbook_runner, enterprise_agent |
+| dns | dns | - | dns | dns | low | 3 | endpoint_agent, playbook_runner |
+| dhcp | - | dhcp | apipa_dhcp | apipa_dhcp | low | 3 | repair_script, playbook_runner, enterprise_agent |
 | time_sync | - | time_sync | time_sync | time_sync | low | 1 | repair_script, playbook_runner |
 | teams_cache | - | teams_cache | teams_cache | teams_cache | medium | 3 | repair_script, playbook_runner |
 | onedrive_sync | - | - | onedrive_sync | onedrive_sync | unrated | 2 | wave_script, playbook_runner |
@@ -60,7 +58,7 @@
 |---|---|---|---|---|---|---|
 | catalog | dns | low | sites don't load but connection exists | result-v4 checks in the Endpoint Agent | reversible | not declared |
 | wave1Card | dns | AUTO / normal | the device is online; no company-wide DNS or proxy incident is open | at least two names resolve after the repair in every repeat, after a failure was observed before it | nothing to restore: the resolver cache is refilled by the next queries (observed in W7-1c) | verified_windows |
-| playbook | dns | - | IP connectivity works and names do not resolve | names resolve again | none | classified / simulated |
+| playbook | dns | - | IP connectivity works and names do not resolve | names resolve again; unknown without IP connectivity | none | classified / simulated |
 
 المنفّذ:
 - endpoint_agent `dns`: platform signed order; owner-confirmed
@@ -69,7 +67,6 @@
 التعارضات:
 - **high**: مصدران للتأكيد: execution-policy يعتبر dns مؤكدًا من المالك، وfix-registry يبقيه غير مؤكَّد (review pending).
 - **medium**: maturity: بطاقة wave1 تقول verified_windows وتسمح AUTO، وrunner الـplaybooks يصف كل الملفات CLASSIFIED / SIMULATED.
-- **high**: تحقق الـplaybook يرجّع نجاح إذا انقطع اتصال IP بعد الإصلاح: الفحص يرجّع «ما فماش عطل أسماء» وقت ما يفشل الاتصال، والـverify يعكسو.
 - **medium**: التحقق: البطاقة تطلب اسمين على الأقل في كل تكرار، والـplaybook يقبل نجاح أي اسم مرة واحدة.
 
 ## dhcp
@@ -84,7 +81,7 @@
 |---|---|---|---|---|---|---|
 | repairCard | dhcp | R1 | 169.254 address on a physical adapter with DHCP enabled | Network address with a gateway | None: no address is released | simulated |
 | wave1Card | apipa_dhcp | APPROVAL / normal | no other user is affected; no static address is required by policy | an address from the network scope and a gateway reply | return to the previously recorded adapter settings | classified |
-| playbook | apipa_dhcp | - | a self-assigned address and a DHCP adapter that is up | no self-assigned address remains | renew again | classified / simulated |
+| playbook | apipa_dhcp | - | only self-assigned addresses on up physical adapters, a DHCP one among them, DHCP service not disabled | the renewed adapters hold a network address | renew the same adapters again | classified / simulated |
 
 المنفّذ:
 - repair_script `dhcp`: technician on a test device; lab-run by a lead when VD_LAB_REPAIR=1
@@ -92,9 +89,8 @@
 - enterprise_agent `apipa_dhcp`: offline self-heal when apipaSelfHeal=true (off by default), signed file
 
 التعارضات:
-- **high**: الـplaybook يحرّر العناوين (release على كل بطاقات DHCP) قبل التجديد، وrepair-card وRepair.ps1 لا يحرّران أي عنوان.
 - **high**: الموافقة: البطاقة APPROVAL، لكن EnterpriseAgent يشغّل الـplaybook وحده وقت انقطاع المنصة إذا apipaSelfHeal مفعّل (معطّل افتراضيًا، ويشترط ملفًا موقّعًا).
-- **medium**: خدمة DHCP المعطّلة: Repair.ps1 يرفض، والـplaybook يعيدها Automatic ويشغّلها.
+- **low**: الشرط: الـplaybook يشتغل كان إذا كل البطاقات الفيزيائية المتصلة عندها 169.254، وRepair.ps1 يشتغل حتى إذا بطاقة أخرى سليمة.
 - **low**: الاسم مختلف: dhcp في repair-cards وapipa_dhcp في wave1 والـplaybooks.
 
 ## time_sync
