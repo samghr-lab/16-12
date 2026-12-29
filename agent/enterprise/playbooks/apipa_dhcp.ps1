@@ -20,7 +20,9 @@
  verify={ param($p,$s)
   Start-Sleep -Seconds 5
   $unknown=$false
-  foreach($a in @(Get-NetAdapter -Physical | Where-Object{ $s.adapters -contains $_.Name })){
+  $found=@(Get-NetAdapter -Physical | Where-Object{ $s.adapters -contains $_.Name })
+  if($found.Count -lt @($s.adapters).Count){ return $null }   # a renewed adapter is gone: unknown
+  foreach($a in $found){
    $ips=@(Get-NetIPAddress -InterfaceIndex $a.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object{$_.AddressState -eq 'Preferred'})
    if($ips.Count -eq 0){ $unknown=$true } elseif(@($ips | Where-Object{$_.IPAddress -like '169.254.*'}).Count -gt 0){ return $false } }
   if($unknown){ return $null }
