@@ -27,7 +27,7 @@
 | time_sync | - | time_sync | time_sync | time_sync | low | 1 | repair_script, playbook_runner |
 | teams_cache | - | teams_cache | teams_cache | teams_cache | medium | 3 | repair_script, playbook_runner |
 | onedrive_sync | - | - | onedrive_sync | onedrive_sync | unrated | 2 | wave_script, playbook_runner |
-| disk_cleanup | slow | disk_cleanup | disk_smart | disk_smart | medium | 3 | endpoint_agent, repair_script, wave_script, playbook_runner |
+| disk_cleanup | slow | disk_cleanup | disk_smart | disk_smart | medium | 2 | endpoint_agent, repair_script, wave_script, playbook_runner |
 | spooler | - | spooler | spooler_device | spooler_device | low | 1 | repair_script, playbook_runner |
 | print_queue_purge | printer | - | - | - | medium | 1 | endpoint_agent, wave_script |
 | print_stuck_job | - | - | print_stuck_job | print_stuck_job | unrated | 1 | wave_script, playbook_runner |
@@ -178,7 +178,6 @@
 - playbook_runner `disk_smart`: technician, manual; -Apply and a signed file; no approval parameter
 
 التعارضات:
-- **medium**: تحقق slow في EndpointAgent يعدّ عناصر المستوى الأول في TEMP الكل، لا الملفات القديمة: إذا ما تنقصش، النتيجة failed حتى لو الأمر خدم صحيح.
 - **medium**: الشرط: repair-card يطلب أقل من 5GB أو 10%، والـplaybook يطلب SMART سليم برك.
 - **low**: المجلدات: Repair.ps1 ينظّف TEMP المستخدم وWindows Temp، والـplaybook Windows Temp فقط.
 
