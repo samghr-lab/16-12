@@ -318,6 +318,7 @@ foreach($f in Get-ChildItem $Agent -Recurse -Filter *.ps1){ $e=$null;$t=$null; [
 . (Join-Path $Agent 'VeloDesk-Playbooks.ps1')
 function Get-AuthenticodeSignature{ @{Status='NotSigned'} }
 $script:fail=$true; function Get-VdeNameFail{ $script:fail }
+function Test-VdeTcp{ $true }
 function Clear-DnsClientCache{ $script:fail=$false }
 (Invoke-VdPlaybook -Id dns).status; (Invoke-VdPlaybook -Id dns -Apply).reasons[0]; (Invoke-VdPlaybook -Id dns -Apply -AllowUnsigned).status
 (Invoke-VdPlaybook -Id nope).reasons[0]
