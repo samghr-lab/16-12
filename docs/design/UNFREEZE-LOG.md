@@ -5,8 +5,10 @@
 | 2026-12-28 | `public/demo` | deleted | `index.html` a9016a26451d1802af07c3bcef87490eef3c425e29b80d5ad65b7a5c95b665f2 (other files in git history) | none | owner, written in chat |
 | 2026-12-28 | `public/fix` (old Phase 1 agent and self-service site) | deleted | `VeloDesk-Agent.ps1` 7f4aa8b18fc9940a252123c6440d6709ec8c5ad9abbf288c74f935cc71707cdd | none | owner, written in chat |
 | 2026-12-28 | `lib/fix` | open for ADDING fixes only | | | owner, written in chat |
+| 2026-12-29 | `agent/enterprise/playbooks/dns.ps1` | verification answers unknown without IP connectivity, never success | 123f76d7ad430cf08ea33b5fc8e9a6efbe134dd35635676f87eb95d20160cf60 | 1adfbb10cea7e16d9958c7339ba53f0ac2bc4667abbb18a76aa679489a851d8e | owner, written in chat |
+| 2026-12-29 | `agent/enterprise/playbooks/apipa_dhcp.ps1` | release/renew only the 169.254 DHCP adapters; a disabled DHCP service is refused | 7fad7b0f76e6d4de424dfd0ab5c0730ada3438028fbbcc86dd68257cda3d9edb | ef17f6a268f201bd0ab86516f162fa39985dd6b60c3c5848fd0a54aec7217af6 | owner, written in chat |
 | 2026-12-29 | `lib/fix/catalog.mjs` (`slow`) | deletes only files older than 7 days, never through junctions / reparse points | 02f85a4537bcf7fd48eb08c72bf2f95db839d80ddc31eb3e5e4993fc6b5bc235 | 8fdbe60d3f03a246f51a5078eff8bbce33072ba2c49e69b7c957be5fe7aeaacb | owner, written in chat |
 | 2026-12-29 | `agent/endpoint/VeloDesk-EndpointAgent.ps1` | regenerated from the catalog; sha pin updated (S5-DM4 and agent interop) | 74a7b2a7d65e35f0f59e1805010ff14c881419a5a5ee16f8393f2827cbd7e5d9 | 8b73783e8949fc7605f3fd166637bbe2b6d24439791e517906f05f7eaf3513eb | owner, written in chat |
 | 2026-12-29 | `agent/device/VeloDesk-DeviceAgent.ps1` | shared core regenerated from the Endpoint Agent (not pinned) | 0a542cff3be619682978fe860795856f209d0ae459f8c04d6f146e5308833099 | aacdbb17d1e30c554f3961793e2c6b8b9b0b3d576d938632376dc7dc5afd51d7 | follows from the row above |
 
-Still frozen: decision trees (`scenario-gym/trees`). The EndpointAgent sha pin is the newest value above.
+Still frozen: decision trees (`scenario-gym/trees`), and the rest of `agent/enterprise` (the unfreeze of 2026-12-29 covers the two playbooks above only). The EndpointAgent sha pin is the newest EndpointAgent value above.
