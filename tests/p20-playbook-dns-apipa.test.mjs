@@ -80,3 +80,11 @@ $script:nics=@((A 'Ethernet' 1 'Disabled' '169.254.1.5')); Run
     "refused|static_address_adapter", "calls=", "set=0 started=",
   ]);
 });
+test("apipa_dhcp: if an adapter that was renewed no longer exists, the result is unknown, never success", { skip: !PWSH }, () => {
+  const out = ps(NET + `
+function ipconfig.exe{ $script:calls+=,($args -join ' '); if($args[0] -eq '/renew'){ foreach($x in $script:nics){ $x.IP='10.0.0.9' }; if($args[1] -eq $script:vanish){ $script:nics=@($script:nics | Where-Object{$_.Name -ne $script:vanish}) } } }
+$script:vanish='Ethernet'; $script:nics=@((A 'Ethernet' 1 'Enabled' '169.254.1.5')); Run
+$script:vanish='Dock'; $script:nics=@((A 'Ethernet' 1 'Enabled' '169.254.1.5'), (A 'Dock' 2 'Enabled' '169.254.2.6')); Run
+`);
+  assert.deepEqual([out[0], out[3]], ["inconclusive|cannot_measure_ask_employee", "inconclusive|cannot_measure_ask_employee"]);
+});
