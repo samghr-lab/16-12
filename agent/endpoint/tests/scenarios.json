@@ -29,7 +29,7 @@
  {"id":"S28","title":"slow: errors and NO measured progress (12 -> 12): failed","tempBefore":12,"tempAfter":12,"removeFails":true,"mode":"slow","rule":"block","admin":false,"answer":"YES","restore":"ok"},
  {"id":"S29","title":"slow: the command exits cleanly but the TEMP folder cannot be measured: inconclusive, never success","tempUnmeasurable":true,"mode":"slow","rule":"block","admin":false,"answer":"YES","restore":"ok"},
  {"id":"S30","title":"slow: the command exits cleanly but nothing was removed (12 -> 12): failed, a clean exit is not proof","tempBefore":12,"tempAfter":12,"mode":"slow","rule":"block","admin":false,"answer":"YES","restore":"ok"},
- {"id":"S31","title":"slow: nothing to delete (0 -> 0), clean run: success (nothing to fix is not a failure)","tempBefore":0,"tempAfter":0,"mode":"slow","rule":"block","admin":false,"answer":"YES","restore":"ok"},
+ {"id":"S31","title":"slow: nothing old to delete (0 -> 0), clean run: inconclusive, never reported as solved","tempBefore":0,"tempAfter":0,"mode":"slow","rule":"block","admin":false,"answer":"YES","restore":"ok"},
  {"id":"S32","title":"dns: the command exits 0 but the names still do not resolve (0 -> 0 of 3): failed, a clean exit is not proof","mode":"dns","rule":"block","admin":true,"answer":"YES","restore":"ok","dns":[0,0]},
  {"id":"S33","title":"dns: partial progress (0 -> 1 of 3): partial","mode":"dns","rule":"block","admin":true,"answer":"YES","restore":"ok","dns":[0,1]},
  {"id":"S34","title":"dns: the names resolved BEFORE the fix too (3 -> 3): no fault was observed, so nothing is proven: inconclusive","mode":"dns","rule":"block","admin":true,"answer":"YES","restore":"ok","dns":[3,3]},
