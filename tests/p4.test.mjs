@@ -122,14 +122,14 @@ test("P4-F1 full flow over HTTP: owner -> company -> people -> device -> AI sett
   } finally { await w.app.close(); }
 });
 
-test("P4-P1 pages: served with CSP, only whitelisted files, no path escape; /demo and frozen files are not touched by this package", async () => {
+test("P4-P1 pages: served with CSP, only whitelisted files, no path escape; frozen files are not touched by this package", async () => {
   const w = await boot();
   try {
     for (const p of Object.keys(PAGES)) { const r = await fetch(w.base + p); assert.equal(r.status, 200, p); assert.match(r.headers.get("content-security-policy"), /script-src 'self'/); assert.match(await r.text(), /<html lang="ar" dir="rtl">/); }
     for (const p of ["/app/../lib/platform/app.mjs", "/app/%2e%2e/package.json", "/app/..%2fpackage.json", "/app/nothing.html", "/demo/index.html"]) assert.notEqual((await fetch(w.base + p)).status, 200, p);
     assert.equal((await fetch(w.base + "/app/common.js")).headers.get("content-type").split(";")[0], "text/javascript");
     for (const f of fs.readdirSync(path.join(ROOT, "public/app"))) { const s = fs.readFileSync(path.join(ROOT, "public/app", f), "utf8"); assert.ok(!/innerHTML|eval\(|document\.write/.test(s), f + " must not use innerHTML/eval"); if (f.endsWith(".html")) assert.ok(!/<script(?![^>]*\bsrc=)/.test(s), f + " has an inline script"); }
-    try { execFileSync("git", ["diff", "--quiet", "HEAD", "--", "public/demo", "public/fix", "lib/fix", "scenario-gym/trees", "public/MANIFEST.json"], { cwd: ROOT }); } catch (e) { if (e.status === 1) assert.fail("a frozen path changed"); }
+    try { execFileSync("git", ["diff", "--quiet", "HEAD", "--", "lib/fix", "scenario-gym/trees", "public/MANIFEST.json"], { cwd: ROOT }); } catch (e) { if (e.status === 1) assert.fail("a frozen path changed"); }
   } finally { await w.app.close(); }
 });
 

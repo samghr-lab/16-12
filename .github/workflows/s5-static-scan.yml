@@ -27,7 +27,7 @@ jobs:
         continue-on-error: true
         run: |
           python -m pip install --quiet semgrep
-          semgrep scan --config p/javascript --config p/secrets --metrics=off --json -o semgrep.json lib netlify public/fix agent
+          semgrep scan --config p/javascript --config p/secrets --metrics=off --json -o semgrep.json lib netlify public/app agent
           python -c "import json;d=json.load(open('semgrep.json'));print('semgrep findings:',len(d['results']));[print(r['extra']['severity'],r['check_id'],r['path'],r['start']['line']) for r in d['results'][:60]]"
       - name: Secrets in the whole git history (detect-secrets is a pattern scan; run gitleaks locally for history)
         shell: powershell

@@ -1,6 +1,8 @@
 # P6: controlled unfreeze of the frozen items — before, during, after
 
-Status: **plan only; nothing is unfrozen.** Every step needs the owner's written approval first. Written for the reviewing Claude to check.
+Status: **superseded in part on 2026-12-28, see `UNFREEZE-LOG.md`** (`public/demo` and `public/fix` deleted; `lib/fix` open for adding fixes). The tables below describe the state on 2026-12-17.
+
+Original status: **plan only; nothing is unfrozen.** Every step needs the owner's written approval first. Written for the reviewing Claude to check.
 
 ## 0. What "frozen" means in this repo (read from the code)
 

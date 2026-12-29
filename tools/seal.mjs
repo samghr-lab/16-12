@@ -11,7 +11,7 @@ import { buildManifest, signManifest, verifyManifest, checkFiles, generateSignin
 import { writeProtectedKey, assertKeyUsable } from "../lib/integrity/key-acl.mjs";
 
 const HERE = fileURLToPath(import.meta.url), ROOT = path.resolve(path.dirname(HERE), "..");
-export const TRACKED = ["public/fix/VeloDesk-Agent.ps1", "public/fix/catalog.js", "public/fix/integrity.js", "netlify/functions/_catalog.js", "public/health/Collect-VeloDesk.ps1", "public/health/fixes.js", "public/audit/VeloDesk-Export.ps1", "public/fr/index.html", "public/ar/index.html"];
+export const TRACKED = ["netlify/functions/_catalog.js", "public/health/Collect-VeloDesk.ps1", "public/health/fixes.js", "public/audit/VeloDesk-Export.ps1", "public/fr/index.html", "public/ar/index.html"];
 export const MANIFEST = "public/MANIFEST.json", SIG = "public/MANIFEST.json.sig", PUBKEY = "public/assets/VeloDesk-manifest-pub.pem";
 const read = (root) => (p) => { try { return fs.readFileSync(path.join(root, p)); } catch { return null; } };
 
