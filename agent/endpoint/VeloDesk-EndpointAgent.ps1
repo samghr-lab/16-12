@@ -24,7 +24,7 @@ $ErrorActionPreference='Continue'
 $F=@{
  dns=@{a=$true;r='low';d='Clear the DNS cache';c='ipconfig /flushdns'}
  network=@{a=$true;r='high';d='Renew the network connection (you may disconnect for a few seconds; restart afterwards)';c='ipconfig /release; ipconfig /renew; ipconfig /flushdns; netsh winsock reset'}
- slow=@{a=$false;r='medium';d='Delete temporary files in your own TEMP folder';c='Remove-Item "$env:TEMP\*" -Recurse -Force'}
+ slow=@{a=$false;r='medium';d='Delete files older than 7 days in your own TEMP folder';c='Get-Item -LiteralPath $env:TEMP -Force|%{if($_.Attributes -match ''ReparsePoint''){throw ''temp_is_a_link''};$t=[Collections.Stack]@($_);while($t.Count){foreach($i in Get-ChildItem -LiteralPath $t.Pop().FullName -Force){if($i.Attributes -match ''ReparsePoint''){}elseif($i.PSIsContainer){$t.Push($i)}elseif($i.LastWriteTime -lt (Get-Date).AddDays(-7)){Remove-Item -LiteralPath $i.FullName -Force}}}}'}
  audio=@{a=$true;r='low';d='Restart the Windows audio service';c='Restart-Service Audiosrv -Force'}
  explorer=@{a=$false;r='low';d='Restart the Windows desktop and taskbar (files are not touched)';c='Stop-Process -Name explorer -Force'}
  sfc=@{a=$true;r='low';d='Scan and repair damaged Windows system files (10-20 minutes)';c='sfc /scannow'}
@@ -56,6 +56,7 @@ $ToolOf=@{
  'stop-service'='powershell'
  'start-service'='powershell'
  'remove-item'='powershell'
+ 'get-item'='powershell'
  'stop-process'='powershell'
 }
 $ExitTable=@{
@@ -86,6 +87,7 @@ $FaultRequired=@{
  dns=$true
  network=$true
  printer=$true
+ slow=$true
 }
 $DnsNames=@('microsoft.com','cloudflare.com','wikipedia.org')
 # <<< END GENERATED <<<
@@ -254,8 +256,11 @@ function New-VdRestorePoint([string]$Fix,[string]$Run){
  return @{status='failed'}
 }
 function Get-VdServiceState([string]$Name){$s=Get-Service -Name $Name -ErrorAction SilentlyContinue; if(-not $s){return $null}; if($s.Status -eq 'Running'){return 'running'}; if($s.Status -eq 'Stopped'){return 'stopped'}; return $null}
-# read-only measurement for the slow fix: number of first-level items in %TEMP% ($null = could not be measured; then NO verification is reported and the status stays inconclusive)
-function Get-VdTempCount{ try{ $t=$env:TEMP; if([string]::IsNullOrEmpty($t)){return $null}; $n=@(Get-ChildItem -LiteralPath $t -Force -ErrorAction Stop).Count; return [int]$n }catch{ return $null } }
+# read-only measurement for the slow fix: files in %TEMP% last written before $Limit, never through a reparse point ($null = could not be counted; then NO verification is reported and the status stays inconclusive)
+function Get-VdTempCount([datetime]$Limit=(Get-Date).AddDays(-7)){ try{ $t=$env:TEMP; if([string]::IsNullOrEmpty($t)){return $null}; $root=Get-Item -LiteralPath $t -Force -ErrorAction Stop; if($root.Attributes -match 'ReparsePoint'){return $null}
+  $todo=New-Object System.Collections.Stack; $todo.Push($root.FullName); $n=0
+  while($todo.Count){ foreach($i in Get-ChildItem -LiteralPath $todo.Pop() -Force -ErrorAction Stop){ if($i.Attributes -match 'ReparsePoint'){continue}; if($i.PSIsContainer){$todo.Push($i.FullName)}elseif($i.LastWriteTime -lt $Limit){$n++} } }
+  return [int]$n }catch{ return $null } }
 # ---- Phase 3 measurements: READ-ONLY. $null = could not be measured (then the check is simply not reported and the status stays inconclusive; absence is never read as success) ----
 function Get-VdDnsCount{ try{ if(-not (Get-Command Resolve-DnsName -ErrorAction SilentlyContinue)){return $null}; $ok=0; foreach($n in $DnsNames){ try{ $r=@(Resolve-DnsName -Name $n -Type A -DnsOnly -ErrorAction Stop); if($r.Count -gt 0){$ok++} }catch{} }; return [int]$ok }catch{ return $null } }
 # ---- Phase 3b (S5): DNS measured ALSO through the APPLICATION resolver path (getaddrinfo, which honours the DNS client cache incl. its negative cache). Read-only. The old Get-VdDnsCount above is kept and still measured.
@@ -368,7 +373,7 @@ if($dec.via -eq 'override_logged'){$ctx.rp.override=$true;Write-Host 'Restore po
 # 2. service guard: remember the original state; a service whose state we cannot read blocks the run before any change
 $orig=@{}; if($Svc.ContainsKey($Mode)){foreach($n in $Svc[$Mode]){$st=Get-VdServiceState $n; if(-not $st){Write-Host "Service $n is in a state this Agent will not touch. NOTHING was changed." -ForegroundColor Red;Stop-Early 'error'}; $orig[$n]=$st}}
 # 3. steps; the guard and the signed result are produced in `finally`, so Ctrl+C and failures still restore services and still leave evidence
-$tempBefore=$null; if($Mode -eq 'slow'){$tempBefore=Get-VdTempCount}   # read-only baseline for the slow fix's verification
+$tempBefore=$null; $tempLimit=(Get-Date).AddDays(-7); if($Mode -eq 'slow'){$tempBefore=Get-VdTempCount $tempLimit}   # read-only baseline for the slow fix's verification
 # Phase 3: read-only baselines ($null = unavailable; it is reported as null and then success is impossible for symptom fixes)
 $vb=@{}; $dnsB=$null; $dnsP=$null; $dnsA=$null
 switch($Mode){
@@ -416,7 +421,7 @@ finally{
    'explorer'{ $ea=Get-VdExplorerIds; if($null -ne $ea -and $null -ne $vb.ids){ $ov=@($vb.ids); $rep=(@($ea).Count -gt 0); foreach($pidNow in @($ea)){ if($ov -contains $pidNow){$rep=$false} }; $ctx.verification+=,@{check='process_state';before=@($ov).Count;after=@($ea).Count;replaced=[bool]$rep}; $after+="explorer processes: $(@($ov).Count) -> $(@($ea).Count), replaced=$rep" } }
   }
  }
- if($Mode -eq 'slow' -and $null -ne $tempBefore){ $tempAfter=Get-VdTempCount; if($null -ne $tempAfter){ $ctx.verification+=,@{check='temp_cleanup';before=[int]$tempBefore;after=[int]$tempAfter}; $after+="TEMP items: $tempBefore -> $tempAfter" } }
+ if($Mode -eq 'slow' -and $null -ne $tempBefore){ $tempAfter=Get-VdTempCount $tempLimit; if($null -ne $tempAfter){ $ctx.verification+=,@{check='temp_cleanup';before=[int]$tempBefore;after=[int]$tempAfter}; $after+="Old TEMP files: $tempBefore -> $tempAfter" } }
  $measured=$true
  }
  finally{

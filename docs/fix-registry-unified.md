@@ -11,7 +11,6 @@
 | dns | مصدران للتأكيد: execution-policy يعتبر dns مؤكدًا من المالك، وfix-registry يبقيه غير مؤكَّد (review pending). |
 | dhcp | الموافقة: البطاقة APPROVAL، لكن EnterpriseAgent يشغّل الـplaybook وحده وقت انقطاع المنصة إذا apipaSelfHeal مفعّل (معطّل افتراضيًا، ويشترط ملفًا موقّعًا). |
 | teams_cache | لاحقة النسخة الاحتياطية مختلفة (.vdbak- مقابل .velodesk-): undo متاع Repair.ps1 ما يلقاش نسخة الـplaybook. |
-| disk_cleanup | catalog slow يمسح TEMP المستخدم كامل بلا حد للعمر؛ Repair.ps1 والـplaybook يمسحو كان الأقدم من 7 أيام. |
 | spooler | خدمة معطّلة: repair-card وRepair.ps1 يرفضو، والـplaybook يعيد تفعيلها. |
 | print_queue_purge | catalog printer يمسح كل مهام الطباعة بلا نسخة؛ queue_purge ياخذ نسخة وعندو undo. |
 | wu_reset | الشروط: البطاقة والـplaybook يطلبو restore point ومساحة، وwu_reset في Wave.ps1 يتحقق من وجود المجلد برك. |
@@ -28,7 +27,7 @@
 | time_sync | - | time_sync | time_sync | time_sync | low | 1 | repair_script, playbook_runner |
 | teams_cache | - | teams_cache | teams_cache | teams_cache | medium | 3 | repair_script, playbook_runner |
 | onedrive_sync | - | - | onedrive_sync | onedrive_sync | unrated | 2 | wave_script, playbook_runner |
-| disk_cleanup | slow | disk_cleanup | disk_smart | disk_smart | medium | 3 | endpoint_agent, repair_script, wave_script, playbook_runner |
+| disk_cleanup | slow | disk_cleanup | disk_smart | disk_smart | medium | 2 | endpoint_agent, repair_script, wave_script, playbook_runner |
 | spooler | - | spooler | spooler_device | spooler_device | low | 1 | repair_script, playbook_runner |
 | print_queue_purge | printer | - | - | - | medium | 1 | endpoint_agent, wave_script |
 | print_stuck_job | - | - | print_stuck_job | print_stuck_job | unrated | 1 | wave_script, playbook_runner |
@@ -179,7 +178,6 @@
 - playbook_runner `disk_smart`: technician, manual; -Apply and a signed file; no approval parameter
 
 التعارضات:
-- **high**: catalog slow يمسح TEMP المستخدم كامل بلا حد للعمر؛ Repair.ps1 والـplaybook يمسحو كان الأقدم من 7 أيام.
 - **medium**: الشرط: repair-card يطلب أقل من 5GB أو 10%، والـplaybook يطلب SMART سليم برك.
 - **low**: المجلدات: Repair.ps1 ينظّف TEMP المستخدم وWindows Temp، والـplaybook Windows Temp فقط.
 

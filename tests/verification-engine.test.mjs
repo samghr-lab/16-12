@@ -127,7 +127,7 @@ test("VE-07 shape: only measurements, exact keys, bounded values; no verdict key
   assert.ok(shapeProblems(mk("network", { verification: [dns(0, 3), dns(0, 3)] })).includes("duplicate_verification"));
   assert.deepEqual(Object.keys(CHECKS).sort(), Object.keys(CHECKS).sort()); for (const [fx, cs] of Object.entries(REQUIRED_CHECKS)) for (const c of cs) assert.ok(CHECKS[c].fixes.includes(fx), fx + " requires " + c + " which is not valid for it");
   for (const fx of Object.keys(REQUIRED_SERVICES)) assert.ok(byId[fx].cmd.includes(REQUIRED_SERVICES[fx][0]), fx);
-  assert.deepEqual(Object.keys(FAULT_REQUIRED).sort(), ["dns", "network", "printer"]);
+  assert.deepEqual(Object.keys(FAULT_REQUIRED).sort(), ["dns", "network", "printer", "slow"]);
 });
 test("VE-08 a claim can never be rosier than the evidence, for every verified fix; an interrupted run stays interrupted", () => {
   const cases = { dns: { verification: [dns(0, 0)] }, network: { verification: [gw("none", "none"), dns(0, 0), web(0, 0)] }, audio: { services: [svc("Audiosrv", "running", "stopped")] }, printer: { services: [svc("Spooler", "running", "running")], verification: [spool(5, 5)] }, explorer: { verification: [proc(1, 0, false)] }, update: { services: [svc("wuauserv", "running", "running")] } };

@@ -94,7 +94,7 @@ test("RV4-06 the verdict is never the device's to give: verification entries car
 test("RV4-07 slow: the partial-delete case. (step result x measured TEMP count) -> status, computed by the server from the numbers", () => {
   const ok = [{ tool: "powershell", exitCode: 0 }], err = [{ tool: "powershell", exitCode: 1 }];
   const rows = [
-    [ok, 12, 0, "success"], [ok, 12, 3, "success"], [ok, 0, 0, "success"], [ok, 12, 12, "failed"], [ok, 12, 20, "failed"],
+    [ok, 12, 0, "success"], [ok, 12, 3, "success"], [ok, 0, 0, "inconclusive"], [ok, 12, 12, "failed"], [ok, 12, 20, "failed"],
     [err, 12, 3, "partial"], [err, 12, 0, "partial"], [err, 12, 12, "failed"], [err, 0, 0, "failed"], [err, 12, 20, "failed"],
   ];
   for (const [steps, b, a, want] of rows) {
