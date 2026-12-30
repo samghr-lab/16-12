@@ -42,3 +42,15 @@ test("P25-4 no row keeps «No approval»; the file is read by nothing at run tim
   const lib = new URL("../lib/", import.meta.url);
   for (const f of fs.readdirSync(lib, { recursive: true })) if (String(f).endsWith(".mjs")) assert.ok(!fs.readFileSync(new URL(String(f), lib), "utf8").includes("action-map"), String(f));
 });
+test("P25-5 «مرشّح L4» only on a row whose action the trees run with no approval, never on a guide or hand-off row", () => {
+  const byHuman = ["AI guides user", "Person (AI opens ticket)"];
+  let n = 0;
+  for (const r of rows) {
+    const perm = at(r, "AI permission");
+    if (perm !== "مرشّح L4 مستقبلًا") continue;
+    n++;
+    const runsFree = list(at(r, "الورقة")).some((ref) => { const [t, id] = ref.split(":"), l = TREES[t].leaves.find((x) => x.id === id); return l.cls === "X" && !l.approval; });
+    assert.ok(runsFree && !byHuman.includes(at(r, "How it happens")), at(r, "Code name"));
+  }
+  assert.ok(n > 0);
+});
