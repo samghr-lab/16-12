@@ -72,7 +72,7 @@ test("GYM-08 verification map completeness: every existing leaf is in exactly on
   const keys = new Set([...Object.keys(VERIFY), ...Object.keys(UNDETERMINED), ...Object.keys(NOT_APPLICABLE)]);
   for (const { key } of allLeaves) assert.equal([VERIFY, UNDETERMINED, NOT_APPLICABLE].filter((m) => key in m).length, 1, "leaf " + key);
   for (const k of keys) assert.ok(allLeaves.some((x) => x.key === k), "map key without a leaf: " + k);
-  assert.equal(allLeaves.length, 239);
+  assert.equal(allLeaves.length, 287); // 239 + 48 P4 leaves (P-5G left out: it would take P-5's place for entry ج)
 });
 
 test("GYM-09 verification map quality: explicit, leaf-specific, never generic/inherited; escalations verify only ticket evidence; referrals and undetermined carry a reason", () => {
