@@ -9,7 +9,7 @@ export default { name: "field", version: "v1", source: "decision-tree-field-v1.m
     { id: "FD-0.4", ref: "طبقة 0 · 4", layer: 0, entries: ["ج"], when: { back_server_off: true }, cls: "G", actions: ["power_on_back_server"] },
     { id: "FD-0.5", ref: "طبقة 0 · 5", layer: 0, entries: ["ج"], when: { network_cable_suspect: true }, cls: "G", actions: ["cable_swap"] },
     { id: "FD-0.6", ref: "طبقة 0 · 6", layer: 0, entries: ["د"], when: { scanner_interface_reset: true }, cls: "G", actions: ["scanner_reconfigure"] },
-    { id: "FD-1.7", ref: "طبقة 1 · 7", layer: 1, entries: ["ج"], when: { db_service_stopped: true }, cls: "X", actions: ["service_restart:db"] },
+    { id: "FD-1.7", ref: "طبقة 1 · 7", layer: 1, entries: ["ج"], when: { db_service_stopped: true }, cls: "X", actions: ["service_restart:db"], approval: "approver" },
     { id: "FD-1.8", ref: "طبقة 1 · 8", layer: 1, entries: ["و"], when: { accounting_session_stuck: true }, cls: "X", actions: ["admin_session_close"], approval: "approver" },
     { id: "FD-1b.9", ref: "طبقة 1ب · 9", layer: 1, entries: ["و"], when: { tuntrust_middleware_down: true }, cls: "X", actions: ["middleware_restart_install"] },
     { id: "FD-1b.10", ref: "طبقة 1ب · 10", layer: 1, entries: ["و"], when: { platform_refuses_login: true }, cls: "E", actions: ["escalate:ance"], evidence: ["cert_status"] },
