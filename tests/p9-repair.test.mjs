@@ -64,6 +64,9 @@ T("P9-5 DHCP: verified only with a real address and gateway; static adapters are
   is(sim("dhcp", "execute", net({ adapters: [nic({ name: "Wi-Fi", index: 7, ip: "10.0.0.8", gateway: true }), nic()] })), "verified");
   is(sim("dhcp", "execute", net({ adapters: [nic({ name: "IPv6only", index: 9, noIpv4: true }), nic()] })), "verified");
   is(sim("dhcp", "execute", net({ renewWorks: false })), "failed", "no_address_after_renew_escalate_network");
+  // an address and a route are not enough: the gateway must reply, else the result is unknown
+  is(sim("dhcp", "execute", net({ gatewayReplies: false })), "unknown", "gateway_no_reply");
+  is(sim("dhcp", "execute", net({ pingThrows: true })), "unknown", "gateway_no_reply");
   r = sim("dhcp", "execute", net({ adapters: [nic({ dhcp: false })] })); is(r, "blocked", "dhcp_disabled_static_policy"); assert.deepEqual(r.calls, []);
   is(sim("dhcp", "execute", net({ adapters: [nic({ ip: "10.0.0.9", gateway: true })] })), "not_needed");
 });

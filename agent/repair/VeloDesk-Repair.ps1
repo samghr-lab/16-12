@@ -36,6 +36,9 @@ function Invoke-VdAudio([string]$Mode){
 
 # ---------- DHCP: only an up physical adapter, DHCP enabled, self-assigned 169.254 address. Never releases an address, never touches a static one ----------
 function Get-VdAdapters{ $out=@(); foreach($a in @(Get-NetAdapter -Physical -ErrorAction Stop | Where-Object{ [string]$_.Status -eq 'Up' })){ $ip=@(Get-NetIPAddress -InterfaceIndex $a.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | ForEach-Object{ [string]$_.IPAddress }); $if=$null; try{ $if=Get-NetIPInterface -InterfaceIndex $a.ifIndex -AddressFamily IPv4 -ErrorAction Stop }catch{ if($_.CategoryInfo.Category -ne 'ObjectNotFound'){ throw } }; if($null -eq $if){ continue }; $gw=@(Get-NetRoute -InterfaceIndex $a.ifIndex -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue); $out+=,@{name=[string]$a.Name;dhcp=([string]$if.Dhcp -eq 'Enabled');ips=$ip;apipa=(@($ip | Where-Object{ $_ -like '169.254.*' }).Count -gt 0);gateway=($gw.Count -gt 0)} }; return ,$out }
+# a route alone proves nothing: the gateway of the renewed adapter must answer. An error or a blocked ping is "not proven", never success
+function Test-VdGatewayReply([string]$Name){ try{ $a=@(Get-NetAdapter -Physical -ErrorAction Stop | Where-Object{ [string]$_.Name -eq $Name })[0]
+  foreach($g in @(Get-NetRoute -InterfaceIndex $a.ifIndex -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | ForEach-Object{ [string]$_.NextHop } | Where-Object{ $_ -and $_ -ne '0.0.0.0' })){ if(@(Test-Connection -ComputerName $g -Count 2 -Quiet -ErrorAction SilentlyContinue) -contains $true){ return $true } } }catch{ return $false }; return $false }
 function Invoke-VdDhcp([string]$Mode){
  if($Mode -eq 'undo'){ return New-VdResult 'nothing_to_undo' 'lease_renewal_has_no_previous_state' }
  $all=Get-VdAdapters; if($all.Count -eq 0){ return New-VdResult 'blocked' 'no_adapter_up' }
@@ -45,7 +48,10 @@ function Invoke-VdDhcp([string]$Mode){
  if($Mode -ne 'execute'){ return New-VdResult 'planned' ('renew:'+$t[0].name) $all }
  if($svc.status -ne 'Running'){ Start-Service -Name Dhcp -ErrorAction Stop }
  ipconfig /renew $t[0].name | Out-Null
- for($i=0;$i -lt 6;$i++){ Start-Sleep -Seconds 5; $cur=Get-VdAdapters; $now=@($cur | Where-Object{ $_.name -eq $t[0].name }); if($now.Count -eq 1 -and -not $now[0].apipa -and $now[0].ips.Count -gt 0 -and $now[0].gateway){ return New-VdResult 'verified' 'address_and_gateway' $all $now } }
+ $silent=$false
+ for($i=0;$i -lt 6;$i++){ Start-Sleep -Seconds 5; $cur=Get-VdAdapters; $now=@($cur | Where-Object{ $_.name -eq $t[0].name }); $silent=$false
+  if($now.Count -eq 1 -and -not $now[0].apipa -and $now[0].ips.Count -gt 0 -and $now[0].gateway){ if(Test-VdGatewayReply $t[0].name){ return New-VdResult 'verified' 'address_and_gateway' $all $now }; $silent=$true } }
+ if($silent){ return New-VdResult 'unknown' 'gateway_no_reply' $all (Get-VdAdapters) }
  return New-VdResult 'failed' 'no_address_after_renew_escalate_network' $all (Get-VdAdapters)
 }
 
