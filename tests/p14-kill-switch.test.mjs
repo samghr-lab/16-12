@@ -15,6 +15,7 @@ import { scopedStore } from "../lib/store/tenant-store.mjs";
 import { newRunId } from "../lib/business/ids.mjs";
 import { injected } from "../tools/start.mjs";
 import { world, T } from "./helpers/attack-world.mjs";
+const CLEARED = async () => ({ no_job_in_progress: true, no_continuous_sender: true, no_repeated_crash: true, allowed_by_policy: true }); // P24: these tests are about the queue, not the spooler checks
 
 const ENV = () => ({ VD_STORE_KEYS: "k1:" + crypto.randomBytes(32).toString("base64"), VD_STORE_KEY_CURRENT: "k1" });
 
@@ -144,7 +145,7 @@ test("P14-12 the audit states only what happened; both services refuse to be bui
 test("P14-13 lab queue: a stop between the check and the hand-out, and a job asked for while the stop landed", async () => {
   const w = await world(), desk = createNativeDesk({ store: w.store, tenantId: T, now: w.now }), real = createKillSwitch({ store: w.store, auditStrict: async (e) => w.chain.append(e), now: w.now }), hook = {};
   const ks = { admit: real.admit, check: async (x) => { const r = await real.check(x), h = hook.after; if (h) { delete hook.after; await h(); } return r; } };
-  const lab = createLabRepair({ store: w.store, deskFor: () => desk, token: "t".repeat(40), now: w.now, killSwitch: ks });
+  const lab = createLabRepair({ spoolerChecks: CLEARED, store: w.store, deskFor: () => desk, token: "t".repeat(40), now: w.now, killSwitch: ks });
   const set = (action) => real.set({ action, scope: "platform", by: w.P.lead1, byOwner: true }), stop = async () => { w.clock.t += 5; await set("stop"); w.clock.t += 5; };
   const ask = async () => { const t = await desk.openRaw({ description: "the printer queue is stuck", requester: { personId: w.P.emp }, openedBy: w.P.emp }); await desk.escalate(t.ticketId, ["needs_triage"]); return lab.request({ tenantId: T, ticketId: t.ticketId, repair: "spooler", consent: true, personId: w.P.lead1 }); };
   assert.equal((await ask()).ok, true); w.clock.t += 5; hook.after = stop; assert.equal(await lab.claim(), null, "stopped right after the first check");
@@ -154,7 +155,7 @@ test("P14-13 lab queue: a stop between the check and the hand-out, and a job ask
 });
 test("P14-6 the lab queue obeys the switch, and the real composition wires it", async () => {
   const w = await world(), desk = createNativeDesk({ store: w.store, tenantId: T, now: w.now }), ks = createKillSwitch({ store: w.store, auditStrict: async (e) => w.chain.append(e), now: w.now });
-  const lab = createLabRepair({ store: w.store, deskFor: () => desk, token: "t".repeat(40), now: w.now, killSwitch: ks });
+  const lab = createLabRepair({ spoolerChecks: CLEARED, store: w.store, deskFor: () => desk, token: "t".repeat(40), now: w.now, killSwitch: ks });
   const t = await desk.openRaw({ description: "printer", requester: { personId: w.P.emp }, openedBy: w.P.emp }); await desk.escalate(t.ticketId, ["needs_triage"]);
   const ask = () => lab.request({ tenantId: T, ticketId: t.ticketId, repair: "spooler", consent: true, personId: w.P.lead1 }), by = { by: w.P.lead1, byOwner: true, scope: "repair", fixId: "spooler" };
   assert.equal((await ask()).ok, true); w.clock.t += 1000; await ks.set({ ...by, action: "stop" });
@@ -184,7 +185,7 @@ for (const scope of ["platform", "company", "repair"]) test(`P14-14 ${scope} sto
     const w = await world(), hook = {}, strict = async (e) => w.chain.append(e), store = onSwitchRead(w, hook);
     const ks = createKillSwitch({ store, auditStrict: strict, now: w.now }), writer = createKillSwitch({ store: w.store, auditStrict: strict, now: w.now });
     const set = async (action) => assert.equal((await writer.set({ action, scope, by: w.P.lead1, byOwner: true, ...(scope === "company" ? { tenantId: T } : {}), ...(scope === "repair" ? { fixId: "spooler" } : {}) })).ok, true);
-    const desk = createNativeDesk({ store: w.store, tenantId: T, now: w.now }), lab = createLabRepair({ store: w.store, deskFor: () => desk, token: "t".repeat(40), now: w.now, killSwitch: ks });
+    const desk = createNativeDesk({ store: w.store, tenantId: T, now: w.now }), lab = createLabRepair({ spoolerChecks: CLEARED, store: w.store, deskFor: () => desk, token: "t".repeat(40), now: w.now, killSwitch: ks });
     const t = await desk.openRaw({ description: "the printer queue is stuck", requester: { personId: w.P.emp }, openedBy: w.P.emp }); await desk.escalate(t.ticketId, ["needs_triage"]);
     assert.equal((await lab.request({ tenantId: T, ticketId: t.ticketId, repair: "spooler", consent: true, personId: w.P.lead1 })).ok, true); w.clock.t += 5;
     hook.left = 1; hook.during = async () => { w.clock.t += 5; await set("stop"); w.clock.t += 5; if (lifted) await set("release"); }; // read 0 = first check, read 1 = the last step
@@ -230,7 +231,7 @@ test("P14-19 work whose stop and release both landed while it was being created 
 });
 test("P14-20 an unknown answer at the last step leaves the lab job queued", async () => {
   const w = await world(), desk = createNativeDesk({ store: w.store, tenantId: T, now: w.now }), real = createKillSwitch({ store: w.store, auditStrict: async (e) => w.chain.append(e), now: w.now }); let fail = true;
-  const lab = createLabRepair({ store: w.store, deskFor: () => desk, token: "t".repeat(40), now: w.now, killSwitch: { check: real.check, admit: async (x) => (fail ? { ok: false, stopped: true, scope: "unknown", cutoff: 0 } : real.admit(x)) } });
+  const lab = createLabRepair({ spoolerChecks: CLEARED, store: w.store, deskFor: () => desk, token: "t".repeat(40), now: w.now, killSwitch: { check: real.check, admit: async (x) => (fail ? { ok: false, stopped: true, scope: "unknown", cutoff: 0 } : real.admit(x)) } });
   const t = await desk.openRaw({ description: "the printer queue is stuck", requester: { personId: w.P.emp }, openedBy: w.P.emp }); await desk.escalate(t.ticketId, ["needs_triage"]);
   assert.equal((await lab.request({ tenantId: T, ticketId: t.ticketId, repair: "spooler", consent: true, personId: w.P.lead1 })).ok, true);
   assert.equal(await lab.claim(), null); fail = false; assert.equal((await lab.claim()).repair, "spooler");
