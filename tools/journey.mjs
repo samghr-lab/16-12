@@ -98,10 +98,11 @@ const labRun = async (id, repair) => {
   const d = await tech.call("/api/desk/tickets/" + id), run = d.view.lab.runs.find((x) => x.jobId === a.jobId);
   return { r, run, note: r.status + " (" + r.reason + ") " + (real.has(repair) ? "[حقيقي]" : "[محاكاة]") };
 };
-await link("8. المسؤول يوافق ← الإصلاح يُنفَّذ ← النتيجة على التذكرة", async () => {
+await link("8. spooler بلا الفحوص الأربعة ← المنصة ترفض التشغيل", async () => {
   want((await tech.call("/api/desk/tickets/" + ticketId + "/lab-run", { repair: "spooler" }, "POST", false)).status === 403, "a technician could start a run");
-  const x = await labRun(ticketId, "spooler"); want(x.run?.status === x.r.status, "result not on the ticket");
-  if (!real.has("spooler")) want(x.r.status === "needs_user_confirmation", x.note); return x.note;
+  const r = await lead.call("/api/desk/tickets/" + ticketId + "/lab-run", { repair: "spooler", consent: true }, "POST", false); want(r.status === 409 && r.error === "spooler_checks_missing", "expected a refusal, got " + r.status + " " + r.error);
+  await tech.call("/api/desk/tickets/" + ticketId + "/take", {});
+  return "لا يوجد مصدر للفحوص بعد، فالتقني يكمل يدويًا";
 });
 await link("9. التقني يحلّ ويغلق ← الموظف يرى التذكرة مغلقة", async () => {
   await tech.call("/api/desk/tickets/" + ticketId + "/comment", { text: "جرّب الطباعة من فضلك", visibility: "public" });
