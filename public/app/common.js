@@ -15,6 +15,17 @@ const T = {
   jn_seed: ["أنشئ الأسطول الوهمي أولاً من:", "Créez d'abord le parc simulé depuis :", "Create the demo fleet first from:"],
   jn_r_spooler: ["خدمة الطباعة متوقفة", "Spooler arrêté", "Print Spooler stopped"],
   jn_r_disk_cleanup: ["القرص شبه ممتلئ", "Disque presque plein", "Disk almost full"],
+  jn_r_dhcp: ["لا شبكة: عنوان 169.254", "Pas de réseau : adresse 169.254", "No network: 169.254 address"],
+  jn_offline: ["الجهاز مقطوع: المنصة لا ترسل أي أمر إليه. ينفّذ الفنّي الإصلاح على الجهاز نفسه", "Poste hors ligne : aucune commande à distance. Le technicien exécute la réparation sur place", "The device is offline: no remote command is possible. The technician runs the repair at the device"],
+  jn_run_local: ["نفّذتُه على الجهاز (محاكاة)", "Exécuté sur le poste (simulé)", "I ran it at the device (simulated)"],
+  jn_for: ["الموظف صاحب التذكرة (لعطل الشبكة)", "Employé concerné (panne réseau)", "Employee concerned (network fault)"],
+  jn_ask_user: ["هل عادت الشبكة وفتحت المواقع؟", "Le réseau est-il revenu et les sites s'ouvrent-ils ?", "Is the network back and do web pages open?"],
+  jn_user_yes: ["نعم", "Oui", "Yes"],
+  jn_user_no: ["لا", "Non", "No"],
+  jn_v_self_assigned: ["عنوان 169.254", "adresse 169.254", "169.254 address"],
+  jn_v_network_address: ["عنوان من الشبكة وgateway يردّ", "adresse du réseau, passerelle répond", "network address, gateway replies"],
+  jn_v_not_verified: ["لم يتأكد", "non confirmé", "not confirmed"],
+  jn_ev_opened: ["فتح التذكرة", "Ticket ouvert", "Opened"],
   jn_reading: ["القياس قبل ← بعد", "Mesure avant → après", "Reading before → after"],
   jn_request: ["اطلب الإصلاح", "Demander la réparation", "Request the repair"],
   jn_approve: ["وافق", "Approuver", "Approve"],
@@ -174,6 +185,7 @@ export async function boot(roles) {
   if (u) {
     link("/app/support", "nav_support");
     if (u.role !== "employee") { link("/app/desk", "nav_desk"); link("/app/admin/policy", "nav_policy"); }
+    if (s.ops && u.role === "employee") link("/app/journey", "nav_journey");
     if (s.ops && u.role !== "employee") { link("/app/ops", "nav_ops"); link("/app/journey", "nav_journey"); link("/app/patch", "nav_patch"); if (u.role === "lead") link("/app/reports", "nav_reports"); }
     if (u.owner) { link("/app/admin/ai", "nav_ai"); link("/app/admin/signups", "nav_signups"); }
     if (u.owner || u.role === "lead") link("/app/onboard", "nav_onboard");
