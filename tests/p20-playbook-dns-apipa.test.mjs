@@ -46,6 +46,9 @@ function Get-VdeServiceWord{ $script:svc }
 function Set-Service{ $script:set+=,($args -join ' ') }
 function Start-Service{ param($Name,$ErrorAction) $script:started+=,$Name }
 function ipconfig.exe{ $script:calls+=,($args -join ' '); if($args[0] -eq '/renew' -and $script:renewWorks){ foreach($x in $script:nics){ if($x.Name -eq $args[1] -or $args.Count -eq 1){ $x.IP='10.0.0.9' } } } }
+$script:gw='10.0.0.1'; $script:reply=$true; $script:pinged=@()
+function Get-NetRoute{ param($InterfaceIndex,$DestinationPrefix,$ErrorAction) if($script:gw){ [pscustomobject]@{NextHop=$script:gw} } }
+function Test-Connection{ param($ComputerName,$Count,[switch]$Quiet,$ErrorAction) $script:pinged+=,$ComputerName; $script:reply }
 function Run{ $script:calls=@(); $script:set=@(); $script:started=@(); Out-R (Invoke-VdPlaybook -Id apipa_dhcp -Apply -AllowUnsigned); 'calls=' + ($script:calls -join ';'); 'set=' + $script:set.Count + ' started=' + ($script:started -join ',') }
 `;
 test("apipa_dhcp: releases and renews only the DHCP adapter that holds 169.254; a static one is never touched", { skip: !PWSH }, () => {
@@ -87,4 +90,29 @@ $script:vanish='Ethernet'; $script:nics=@((A 'Ethernet' 1 'Enabled' '169.254.1.5
 $script:vanish='Dock'; $script:nics=@((A 'Ethernet' 1 'Enabled' '169.254.1.5'), (A 'Dock' 2 'Enabled' '169.254.2.6')); Run
 `);
   assert.deepEqual([out[0], out[3]], ["inconclusive|cannot_measure_ask_employee", "inconclusive|cannot_measure_ask_employee"]);
+});
+test("apipa_dhcp: success only if the gateway of the renewed adapter replies; otherwise unknown", { skip: !PWSH }, () => {
+  const out = ps(NET + `
+function Case{ $script:pinged=@(); $script:nics=@((A 'Ethernet' 1 'Enabled' '169.254.1.5')); Run; 'pinged=' + (($script:pinged | Select-Object -Unique) -join ',') }
+Case
+$script:reply=$false; Case
+$script:reply=$true; $script:gw=$null; Case
+$script:gw='0.0.0.0'; Case
+$script:gw='10.0.0.1'; function Test-Connection{ param($ComputerName,$Count,[switch]$Quiet,$ErrorAction) throw 'icmp blocked' }; Case
+`);
+  const at = (i) => [out[i * 4], out[i * 4 + 3]], unknown = "inconclusive|cannot_measure_ask_employee";
+  assert.deepEqual(at(0), ["success|", "pinged=10.0.0.1"]);
+  assert.deepEqual(at(1), [unknown, "pinged=10.0.0.1"]);
+  assert.deepEqual(at(2), [unknown, "pinged="]);
+  assert.deepEqual(at(3), [unknown, "pinged="]);
+  assert.deepEqual(at(4), [unknown, "pinged="]);
+});
+test("apipa_dhcp: with two renewed adapters, one silent gateway makes the result unknown; a still self-assigned address fails without any ping", { skip: !PWSH }, () => {
+  const out = ps(NET + `
+function Get-NetRoute{ param($InterfaceIndex,$DestinationPrefix,$ErrorAction) [pscustomobject]@{NextHop="10.0.$InterfaceIndex.1"} }
+function Test-Connection{ param($ComputerName,$Count,[switch]$Quiet,$ErrorAction) $script:pinged+=,$ComputerName; $ComputerName -ne '10.0.2.1' }
+$script:nics=@((A 'Ethernet' 1 'Enabled' '169.254.1.5'), (A 'Dock' 2 'Enabled' '169.254.2.6')); Run
+$script:renewWorks=$false; $script:pinged=@(); $script:nics=@((A 'Ethernet' 1 'Enabled' '169.254.1.5')); Run; 'pinged=' + $script:pinged.Count
+`);
+  assert.deepEqual([out[0], out[3], out[6]], ["inconclusive|cannot_measure_ask_employee", "rolled_back|verification_failed", "pinged=0"]);
 });
