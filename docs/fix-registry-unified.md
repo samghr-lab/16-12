@@ -71,14 +71,14 @@
 ## dhcp
 
 - risk: low · maturity: simulated · approval: required · automatic: لا
-- الشرط (repairCard): 169.254 address on a physical adapter with DHCP enabled
+- الشرط (repairCard): 169.254 address on a physical adapter with DHCP enabled, DHCP Client service not disabled
 - التحقق: Network address with a gateway
 - rollback: None: no address is released
 - fix-registry (Business): sd.dhcp_renew (future-agent)
 
 | المصدر | id | risk / floor | الشرط | التحقق | rollback | maturity |
 |---|---|---|---|---|---|---|
-| repairCard | dhcp | R1 | 169.254 address on a physical adapter with DHCP enabled | Network address with a gateway | None: no address is released | simulated |
+| repairCard | dhcp | R1 | 169.254 address on a physical adapter with DHCP enabled, DHCP Client service not disabled | Network address with a gateway | None: no address is released | simulated |
 | wave1Card | apipa_dhcp | APPROVAL / normal | no other user is affected; no static address is required by policy | an address from the network scope and a gateway reply | return to the previously recorded adapter settings | classified |
 | playbook | apipa_dhcp | - | only self-assigned addresses on up physical adapters, a DHCP one among them, DHCP service not disabled | the renewed adapters hold a network address and each gateway replies, else unknown | renew the same adapters again | classified / simulated |
 
