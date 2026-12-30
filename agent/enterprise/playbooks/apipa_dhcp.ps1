@@ -26,5 +26,12 @@
    $ips=@(Get-NetIPAddress -InterfaceIndex $a.ifIndex -AddressFamily IPv4 -ErrorAction SilentlyContinue | Where-Object{$_.AddressState -eq 'Preferred'})
    if($ips.Count -eq 0){ $unknown=$true } elseif(@($ips | Where-Object{$_.IPAddress -like '169.254.*'}).Count -gt 0){ return $false } }
   if($unknown){ return $null }
+  foreach($a in $found){   # an address alone proves nothing: each renewed adapter needs a gateway that replies, else unknown (ping may be blocked)
+   $replied=$false
+   try{
+    foreach($g in @(Get-NetRoute -InterfaceIndex $a.ifIndex -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | ForEach-Object{[string]$_.NextHop} | Where-Object{$_ -and $_ -ne '0.0.0.0'})){
+     if(@(Test-Connection -ComputerName $g -Count 2 -Quiet -ErrorAction SilentlyContinue) -contains $true){ $replied=$true; break } }
+   }catch{ return $null }
+   if(-not $replied){ return $null } }
   $true }
  rollback={ param($p,$s) foreach($n in $s.adapters){ & ipconfig.exe /renew $n | Out-Null } } }
