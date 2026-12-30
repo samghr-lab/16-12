@@ -23,7 +23,8 @@ test("P23-2 there are successes and failures, and only a renewed lease with a re
   const ends = Object.keys(SCENARIOS).map((id) => simulate(id).end);
   assert.equal(ends.filter((e) => e === "verified").length, 3);
   assert.ok(ends.filter((e) => e === "escalate").length >= 8 && ends.includes("guided"));
-  for (const id of ["n4_gateway_silent", "n4_relapse"]) assert.deepEqual([simulate(id).run, simulate(id).end], ["verified:address_and_gateway", "escalate"], id + ": the script's own check is not enough");
+  assert.deepEqual([simulate("n4_gateway_silent").run, simulate("n4_gateway_silent").end], ["unknown:gateway_no_reply", "escalate"]);
+  assert.deepEqual([simulate("n4_relapse").run, simulate("n4_relapse").end], ["verified:address_and_gateway", "escalate"], "the script's own check is not enough");
   assert.equal(repairFor("network", "N-4").id, "dhcp");
   // a stopped DHCP client has its own leaf; the same script runs, but no repair card links that leaf yet
   assert.equal(simulate("n4_client_stopped").leaf, "N-DHCPSVC");
@@ -41,7 +42,7 @@ test("P23-4 the model agrees with the repair script on the same broken device", 
     const d = sc.build();
     if (!sc.expect.run || d.server === "no_gateway") continue;   // the driver cannot express a lease without a gateway
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vd-fs-")), f = path.join(dir, "s.json");
-    fs.writeFileSync(f, JSON.stringify({ repair: "dhcp", mode: "execute", consent: false, world: { elevated: true, services: { Dhcp: d.dhcpService }, adapters: d.adapters, renewWorks: d.server === "answers" } }));
+    fs.writeFileSync(f, JSON.stringify({ repair: "dhcp", mode: "execute", consent: false, world: { elevated: true, services: { Dhcp: d.dhcpService }, adapters: d.adapters, renewWorks: d.server === "answers", gatewayReplies: d.gatewayReplies } }));
     const p = spawnSync(PWSH, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", DRV, "-Scenario", f], { encoding: "utf8", env: { ...process.env, DOTNET_SYSTEM_GLOBALIZATION_INVARIANT: "1" } });
     fs.rmSync(dir, { recursive: true, force: true });
     assert.equal(p.status, 0, id + " " + p.stderr + p.stdout);
