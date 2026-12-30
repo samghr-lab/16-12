@@ -108,3 +108,8 @@ T("P9-8 disk cleanup: only old files inside Temp; recent files, links and the ou
   is(sim("disk_cleanup", "execute", w(), { env }), "no_effect");
   is(sim("disk_cleanup", "undo", w(), { env }), "nothing_to_undo");
 });
+T("P9-12 the card that N-DHCPSVC links to refuses a disabled DHCP service and leaves it disabled", () => {
+  assert.equal(repairFor("network", "N-DHCPSVC")?.id, "dhcp");
+  const r = sim("dhcp", "execute", net({ services: { Dhcp: svc("Stopped", "Disabled") } }));
+  is(r, "blocked", "dhcp_service_disabled"); assert.deepEqual(r.calls, []);
+});

@@ -26,9 +26,9 @@ test("P23-2 there are successes and failures, and only a renewed lease with a re
   assert.deepEqual([simulate("n4_gateway_silent").run, simulate("n4_gateway_silent").end], ["unknown:gateway_no_reply", "escalate"]);
   assert.deepEqual([simulate("n4_relapse").run, simulate("n4_relapse").end], ["verified:address_and_gateway", "escalate"], "the script's own check is not enough");
   assert.equal(repairFor("network", "N-4").id, "dhcp");
-  // a stopped DHCP client has its own leaf; the same script runs, but no repair card links that leaf yet
+  // a stopped DHCP client has its own leaf; the same script runs, but the dhcp card links that leaf
   assert.equal(simulate("n4_client_stopped").leaf, "N-DHCPSVC");
-  assert.equal(repairFor("network", "N-DHCPSVC"), null);
+  assert.equal(repairFor("network", "N-DHCPSVC").id, "dhcp");
 });
 test("P23-3 a fact that cannot be read is left out; a refusal changes nothing; only the self-assigned adapter changes", () => {
   assert.ok(!("ip_apipa" in read(SCENARIOS.n4_address_unreadable.build())));
