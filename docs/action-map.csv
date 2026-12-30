@@ -1,0 +1,180 @@
+﻿What the AI does,Area,AI permission,How it happens,Condition before it runs,Your tree says,In repair agent today,Code name,الورقة,route,التعريف في السجلّ الموحّد,التحقق,الحالة,السبب
+Clear DNS cache,Network,مرشّح L4 مستقبلًا,PC agent,IP works but names do not,Run,Yes (dns),dns_reset,network:N-8,script:technician_approval,dns,name_resolves,متعارض,تعارض عالي في السجلّ الموحّد
+Renew the IP address,Network,مرشّح L4 مستقبلًا,PC agent,Address starts with 169.254,Run,Partly (network),dhcp_renew,network:N-4; network:N-GWLEASE,script:technician_approval,dhcp,gateway_reply; web_open,متعارض,تعارض عالي في السجلّ الموحّد
+Restart the DHCP client service,Network,مرشّح L4 مستقبلًا,PC agent,Address starts with 169.254,Run,No,service_restart:Dhcp,network:N-4,script:technician_approval,dhcp,gateway_reply,متعارض,تعارض عالي في السجلّ الموحّد
+Set the adapter back to automatic IP,Network,مرشّح L4 مستقبلًا,PC agent,Never on servers or printers,Run,No,ip_auto,network:N-5; network:N-CONFLICT,script:technician_approval,proxy_hosts_autoip,gateway_reply; no_conflict_messages,موجود,
+Turn off a leftover manual proxy,Network,مرشّح L4 مستقبلًا,PC agent,Proxy is not set by company policy,Run,No,proxy_off,network:N-6,script:technician_approval,proxy_hosts_autoip,web_open,موجود,
+Turn Wi-Fi back on,Network,مرشّح L4 مستقبلًا,PC agent,,Run,No,radio_wifi_on,network:N-2,guided:guided_technician,,gateway_reply,ناقص,لا سكربت: خطوات مكتوبة برك
+Forget a broken Wi-Fi profile,Network,مرشّح L4 مستقبلًا,PC agent,Another way to reconnect exists,Run,No,wifi_profile_forget,network:N-7,script:employee_consent,wlan_vpn,gateway_reply,متعارض,تعارض عالي في السجلّ الموحّد
+Enable the network adapter driver,Network,مرشّح L4 مستقبلًا,PC agent,,Run,No,driver_enable,network:N-9,script:technician_approval,UNCARDED,gateway_reply,ناقص,سكربت بلا بطاقة
+Clean a polluted hosts file,Network,مرشّح L4 مستقبلًا,PC agent,Keep a copy of the old file,Run,No,hosts_clean,network:N-10,script:technician_approval,proxy_hosts_autoip,web_open,موجود,
+Reset Winsock,Network,Tech approval,PC agent,Lighter network fixes failed,Approval: approver,Partly (network),winsock_reset,network:N-11,script:technician_approval,network_reset,web_open,موجود,
+Repair or set up the VPN client again,Network,مرشّح L4 مستقبلًا,PC agent,VPN gateway is up,Run,No,vpn_client_repair,network:N-VPN,guided:guided_technician,,employee_resource,ناقص,لا سكربت: خطوات مكتوبة برك
+Swap the network cable or port,Network,بلا موافقة (L4 لا ينطبق),AI guides user,Link light is off,Guide,No,cable_swap,network:N-1; field:FD-0.5,,,gateway_reply; trial_sale_full,موجود,
+Hand off: many people affected,Network,بلا موافقة (L4 لا ينطبق),Person (AI opens ticket),Attach evidence,Escalate,No,escalate:infra,network:N-GATE; network:N-12; network:N-DUPDHCP,,,ticket_enriched,موجود,
+Hand off: dead wall port,Network,بلا موافقة (L4 لا ينطبق),Person (AI opens ticket),Other port tested,Escalate,No,escalate:maintenance,network:N-CABLE-DMG; network:N-3,,,ticket_enriched,موجود,
+Hand off: VPN gateway down,Network,بلا موافقة (L4 لا ينطبق),Person (AI opens ticket),Attach VPN logs,Escalate,No,escalate:vpn,network:N-VPN-GW,,,ticket_enriched,موجود,
+Unlock a locked account,Sign-in,Tech approval,AD / Microsoft 365,Identity verified first,Approval: attested+approved,No,sd_task:unlock,signin:S-LOCKED,directory:technician_approval,,signin_by_user,موجود,
+Reset an expired password,Sign-in,Tech approval,AD / Microsoft 365,Identity verified first,Approval: attested+approved,No,sd_task:pw_reset,signin:S-EXPIRED; signin:S-FORGOT,directory:technician_approval,,signin_by_user,موجود,
+Register MFA again (new phone),Sign-in,Tech approval,AD / Microsoft 365,Identity verified first,Approval: attested+approved,No,sd_task:mfa_reregister,signin:S-MFA-NEWPHONE,directory:technician_approval,,mfa_challenge_completed,موجود,
+Repair the domain trust of a PC,Sign-in,Tech approval,PC agent,Local admin access confirmed,Approval: escalating,No,secure_channel_repair,signin:S-TRUST,guided:guided_technician,,secure_channel_healthy_domain_signin,ناقص,لا سكربت: خطوات مكتوبة برك
+Repair a broken user profile,Sign-in,Tech approval,PC agent,Profile data copied first,Approval: approver,No,profile_repair,signin:S-PROFILE,guided:guided_technician,,signin_profile_data_present,ناقص,لا سكربت: خطوات مكتوبة برك
+Clear an app sign-in token (sign-in loop),Sign-in,بلا موافقة (L4 لا ينطبق),PC agent,The employee agrees first,Approval: employee consent,No,token_cache_clear:app,signin:S-SSO,guided:guided_technician,,app_opens_without_loop,ناقص,لا سكربت: خطوات مكتوبة برك
+Sync the PC clock,Sign-in,مرشّح L4 مستقبلًا,PC agent,Clock is off beyond the policy limit,Run,No,time_sync,network:N-CLOCK; signin:S-CLOCK; software:SW-G3,script:technician_approval,time_sync,no_cert_errors; signin_by_user,موجود,
+Measure which logon stage is slow,Sign-in,بلا موافقة (L4 لا ينطبق),PC agent,Read only,Guide,No,measure_logon_stages,signin:S-SLOWLOGON,,,logon_time_remeasured,موجود,
+Guide: Caps Lock or keyboard layout,Sign-in,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,layout_fix_retry,signin:S-CAPS,,,signin_by_user,موجود,
+Guide: turn on MFA notifications,Sign-in,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,mfa_notif_settings,signin:S-MFA-NOTIF,,,mfa_challenge_completed,موجود,
+Guide: reset the Windows Hello PIN,Sign-in,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,hello_pin_reset,signin:S-HELLO-PIN,,,signin_by_pin,موجود,
+Guide: enroll the fingerprint again,Sign-in,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,fingerprint_reenroll,signin:S-HELLO-FP,,,signin_by_fingerprint,موجود,
+Check the smart card reader,Sign-in,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,reader_driver_check,signin:S-SC-READER,,,signin_by_smartcard,موجود,
+Hand off: expired or revoked certificate,Sign-in,بلا موافقة (L4 لا ينطبق),Person (AI opens ticket),,Escalate,No,escalate:ca,signin:S-SC-CERT,,,ticket_enriched,موجود,
+Hand off: blocked by access policy,Sign-in,بلا موافقة (L4 لا ينطبق),Person (AI opens ticket),Never change the policy,Escalate,No,escalate:identity,signin:S-MFA-OLDPHONE-GONE; signin:S-MFA-CODE; signin:S-MFA-CA; signin:S-SSO-SHARED,,,ticket_enriched,موجود,
+"Hand off: account disabled, ask the manager",Sign-in,بلا موافقة (L4 لا ينطبق),Person (AI opens ticket),Never re-enable alone,Escalate,No,escalate:manager,signin:S-DISABLED; printer:PR-VIS-SRV; printer:PR-L10,,,ticket_enriched,موجود,
+Delete temporary files,PC performance,مرشّح L4 مستقبلًا,PC agent,Disk full and disk healthy,Run,Yes (slow),temp_cleanup,performance:P-4,script:technician_approval,disk_cleanup,space_freed_numbers; baseline_before_after,موجود,
+Empty the recycle bin,PC performance,Tech approval,PC agent,The user can lose files they wanted,Run,No,recycle_cleanup,performance:P-4,script:employee_consent,disk_cleanup,space_freed_numbers; baseline_before_after,متعارض,الملف «Tech approval» وورقة في الشجرة تشتغل بلا موافقة
+Clean old Windows Update files,PC performance,مرشّح L4 مستقبلًا,PC agent,Disk healthy,Run,No,update_cleanup,performance:P-4,script:technician_approval,disk_cleanup,space_freed_numbers; baseline_before_after,موجود,
+Disable heavy startup programs,PC performance,مرشّح L4 مستقبلًا,PC agent,Never security tools; log for undo,Run,No,startup_disable,performance:P-5,script:employee_consent,startup_pending_reboot,baseline_before_after,متعارض,تعارض عالي في السجلّ الموحّد
+Switch off power saver,PC performance,مرشّح L4 مستقبلًا,PC agent,,Run,No,power_plan_set,performance:P-3,script:employee_consent,UNCARDED,baseline_before_after,ناقص,سكربت بلا بطاقة
+Restart the PC after many days up,PC performance,مرشّح L4 مستقبلًا,PC agent,User picks the time; work saved,Run,No,reboot_with_baseline,performance:P-6,guided:guided_technician,,baseline_before_after,ناقص,لا سكربت: خطوات مكتوبة برك
+Move the antivirus scan out of work hours,PC performance,مرشّح L4 مستقبلًا,PC agent,Never turn scanning off,Run,No,schedule_scan,performance:P-10,script:technician_approval,UNCARDED,baseline_before_after,ناقص,سكربت بلا بطاقة
+Remove adware,PC performance,مرشّح L4 مستقبلًا,PC agent,Known adware only,Run,No,adware_clean,performance:P-8,script:technician_approval,UNCARDED,baseline_before_after,ناقص,سكربت بلا بطاقة
+Update an old driver,PC performance,مرشّح L4 مستقبلًا,PC agent,Approved source; restore point first,Run,No,driver_update,performance:P-11; av:AV-2.9-AUDIO; av:AV-2.9,guided:guided_technician,,audio_tone_heard,ناقص,لا سكربت: خطوات مكتوبة برك
+Roll back a bad driver,PC performance,مرشّح L4 مستقبلًا,PC agent,Problem started after the change,Run,No,driver_rollback,network:N-9; performance:P-REG-DRV; performance:P-BSOD-DRV; performance:P-11; software:SW-R; av:AV-2.9-AUDIO; av:AV-2.9; boot:BT-2.9,guided:guided_technician,,gateway_reply; baseline_before_after; no_new_stop_code_observed; app_does_its_job; audio_tone_heard; boot_to_desktop,ناقص,لا سكربت: خطوات مكتوبة برك
+Uninstall a bad Windows update,PC performance,Tech approval,PC agent,Security updates come back soon,Run,No,update_uninstall,performance:P-REG-UPD; boot:BT-2.9,guided:guided_technician,,baseline_before_after; boot_to_desktop,متعارض,الملف «Tech approval» وورقة في الشجرة تشتغل بلا موافقة؛ لا سكربت: خطوات مكتوبة برك
+Scan and repair system files (SFC),PC performance,Tech approval,PC agent,Your agent already has it as low risk,Approval: approver,Yes (sfc),sfc,performance:P-12; software:SW-U2; software:SW-C3,script:technician_approval,sfc,sfc_clean; version_recorded; app_does_its_job,موجود,
+Repair the Windows image (DISM),PC performance,Tech approval,PC agent,Restore point first,Approval: approver,No,dism,performance:P-12; software:SW-U2,script:technician_approval,UNCARDED,sfc_clean; version_recorded,ناقص,سكربت بلا بطاقة
+Reimage the PC,PC performance,Never,Person (AI opens ticket),Erases the PC; a person decides,Approval: approver,No,reimage,performance:P-14; boot:BT-3.12,guided:guided_technician,,baseline_before_after; user_data_present,موجود,
+Name the program using the memory,PC performance,بلا موافقة (L4 لا ينطبق),AI guides user,Read only,Guide,No,name_top_consumer,performance:P-7,,,baseline_before_after,موجود,
+Stop all fixes: disk is failing,PC performance,بلا موافقة (L4 لا ينطبق),PC agent,Open a ticket with disk health,Escalate,No,stop_all_fixes,performance:P-2; performance:P-BSOD-HW,,,ticket_with_disk_health; ticket_enriched,موجود,
+Book a visit to clean an overheating PC,PC performance,بلا موافقة (L4 لا ينطبق),Person (AI opens ticket),,Guide,No,heat_clean_visit,performance:P-1,,,baseline_before_after,موجود,
+Hand off: upgrade decision,PC performance,بلا موافقة (L4 لا ينطبق),Person (AI opens ticket),Attach the numbers,Escalate,No,escalate:upgrade_decision,performance:P-13,,,ticket_enriched,موجود,
+Repair an app,Software,مرشّح L4 مستقبلًا,PC agent,Approved app,Run,No,app_repair,software:SW-C2,script:technician_approval,UNCARDED,app_does_its_job,ناقص,سكربت بلا بطاقة
+Reinstall an app,Software,مرشّح L4 مستقبلًا,PC agent,Keep user settings,Run,No,app_reinstall,software:SW-C2,script:technician_approval,UNCARDED,app_does_its_job,ناقص,سكربت بلا بطاقة
+Install software from the company catalog,Software,Tech approval,PC agent,Catalog apps only,Approval: approver,No,catalog_install,software:SW-I3,script:technician_approval,UNCARDED,app_does_its_job,ناقص,سكربت بلا بطاقة
+Reinstall an app the correct way,Software,Tech approval,PC agent,,Approval: approver,No,reinstall_correct,software:SW-I2,guided:guided_technician,,app_does_its_job,ناقص,لا سكربت: خطوات مكتوبة برك
+Add an antivirus exception,Software,Tech approval,PC agent,Publisher and file checked,Approval: approver,No,av_exception,software:SW-I1,guided:guided_technician,,app_does_its_job,ناقص,لا سكربت: خطوات مكتوبة برك
+Repair .NET,Software,Tech approval,PC agent,,Approval: approver,No,dotnet_repair,software:SW-C3,guided:guided_technician,,app_does_its_job,ناقص,لا سكربت: خطوات مكتوبة برك
+Clean a hijacked browser,Software,مرشّح L4 مستقبلًا,PC agent,Keep bookmarks,Run,No,browser_clean,software:SW-BROWSER,script:employee_consent,UNCARDED,app_does_its_job,ناقص,سكربت بلا بطاقة
+Fix which app opens PDF files,Software,مرشّح L4 مستقبلًا,PC agent,,Run,No,file_assoc_reset,software:SW-PDF,guided:guided_technician,,app_does_its_job,ناقص,لا سكربت: خطوات مكتوبة برك
+Restart to finish a pending update,Software,مرشّح L4 مستقبلًا,PC agent,User picks the time,Run,No,reboot_retry,software:SW-G1,guided:guided_technician,,version_recorded,ناقص,لا سكربت: خطوات مكتوبة برك
+Restart Windows Update services,Software,مرشّح L4 مستقبلًا,PC agent,,Run,Yes (update),service_restart:wuauserv,software:SW-U1,script:employee_consent,wu_reset,version_recorded,متعارض,تعارض عالي في السجلّ الموحّد
+Reset Windows Update,Software,مرشّح L4 مستقبلًا,PC agent,Restarting the services failed,Run,No,wu_reset,software:SW-U1,script:technician_approval,wu_reset,version_recorded,متعارض,تعارض عالي في السجلّ الموحّد
+Uninstall one Windows update,Software,Tech approval,PC agent,Security updates come back soon,Run,No,kb_uninstall,software:SW-R,guided:guided_technician,,app_does_its_job,متعارض,الملف «Tech approval» وورقة في الشجرة تشتغل بلا موافقة؛ لا سكربت: خطوات مكتوبة برك
+Hide an update that keeps failing,Software,Tech approval,PC agent,Set a date to retry,Approval: approver,No,kb_hide,software:SW-U3,guided:guided_technician,,version_recorded,ناقص,لا سكربت: خطوات مكتوبة برك
+Link the Office licence again,Software,Tech approval,AD / Microsoft 365,,Approval: approver,No,license_rebind,software:SW-L2,guided:guided_technician,,activated_status,موجود,
+Check if the app fails for other users,Software,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,user_profile_branch,software:SW-C1,,,,ناقص,لا تحقق
+Hand off: buy or renew a licence,Software,بلا موافقة (L4 لا ينطبق),Person (AI opens ticket),AI never buys,Escalate,No,escalate:purchase_decision,software:SW-L3,,,ticket_enriched,موجود,
+Restart the print service,Printer,مرشّح L4 مستقبلًا,PC agent,Stopped on this PC only,Run,Partly (printer also deletes jobs),service_restart:Spooler,printer:PR-L3; printer:PR-L4,script:technician_approval,spooler,paper_print_by_user; print_from_two_devices,متعارض,تعارض عالي في السجلّ الموحّد
+Cancel one stuck print job,Printer,مرشّح L4 مستقبلًا,PC agent,,Run,No,job_cancel_single,printer:PR-L5,script:employee_consent,print_stuck_job,paper_print_by_user,موجود,
+Delete the whole print queue,Printer,Manager approval,PC agent,Cancelling one job failed,Approval: manager,Yes (printer),queue_purge,printer:PR-L6,script:technician_approval,print_queue_purge,paper_print_by_user,متعارض,تعارض عالي في السجلّ الموحّد
+Reinstall the printer driver,Printer,Tech approval,PC agent,,Approval: approver,No,driver_reinstall,network:N-B-DRV; printer:PR-L9,script:technician_approval,UNCARDED,stable_10min; paper_print_by_user,ناقص,سكربت بلا بطاقة
+Change the printer port from WSD to TCP/IP,Printer,مرشّح L4 مستقبلًا,PC agent,All port checks done,Run,No,port_wsd_to_tcp,printer:PR-L8,script:technician_approval,UNCARDED,stable_print_after_restart,ناقص,سكربت بلا بطاقة
+Turn off SNMP status (false offline),Printer,مرشّح L4 مستقبلًا,PC agent,All four SNMP checks done,Run,No,snmp_status_disable,printer:PR-L7,script:technician_approval,UNCARDED,printer_status_ready_and_prints,ناقص,سكربت بلا بطاقة
+Collect evidence for a printer policy,Printer,بلا موافقة (L4 لا ينطبق),PC agent,Read only,Guide,No,policy_evidence_pack,printer:PR-VIS-GPO,,,,ناقص,لا تحقق
+"Guide: check power, cable and paper",Printer,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,printer_physical_check,printer:PR-L1,,,paper_print_by_user,موجود,
+Guide: wake the PC that shares the printer,Printer,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,wake_share_host,printer:PR-L2,,,paper_print_by_user,موجود,
+Guide: inkjet nozzle test and cleaning,Printer,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,nozzle_test_clean,printer:PR-Q-INK,,,paper_print_by_user,موجود,
+"Guide: check toner, drum and fuser",Printer,بلا موافقة (L4 لا ينطبق),AI guides user,Fuser is hot: a person handles it,Guide,No,toner_drum_fuser,printer:PR-Q-LASER,,,paper_print_by_user,موجود,
+Resume paused file sync,Cloud files,مرشّح L4 مستقبلًا,PC agent,,Run,No,sync_resume,cloud:CL-2,script:employee_consent,onedrive_sync,sync_roundtrip,موجود,
+Reset OneDrive,Cloud files,مرشّح L4 مستقبلًا,PC agent,Unsynced files backed up,Run,No,onedrive_reset,cloud:CL-6,script:technician_approval,onedrive_sync,sync_roundtrip,موجود,
+Add the missing library shortcut,Cloud files,مرشّح L4 مستقبلًا,PC agent,,Run,No,library_shortcut_reinstall,cloud:CL-7,guided:guided_technician,,real_file_visible,ناقص,لا سكربت: خطوات مكتوبة برك
+Rename files that will not sync,Cloud files,مرشّح L4 مستقبلًا,PC agent,Tell the user the new names,Run,No,rename_files,cloud:CL-4,guided:guided_technician,,sync_roundtrip,ناقص,لا سكربت: خطوات مكتوبة برك
+Close a locked file session on the server,Cloud files,Tech approval,Server / network,The other editor may lose changes,Approval: approver,No,server_session_close,cloud:CL-10,directory:technician_approval,,,ناقص,لا تحقق
+Change storage quota,Cloud files,Tech approval,AD / Microsoft 365,,Approval: approver,No,quota_task,cloud:CL-8,directory:technician_approval,,sync_roundtrip,موجود,
+Change an external sharing policy,Cloud files,Manager approval,AD / Microsoft 365,Company-wide effect,Approval: manager,No,share_policy_change,cloud:CL-9,directory:technician_approval,,,ناقص,لا تحقق
+Check the right account is signed in,Cloud files,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,account_check,cloud:CL-1,,,real_file_visible,موجود,
+Owner chooses which copy to keep,Cloud files,بلا موافقة (L4 لا ينطبق),AI guides user,AI never deletes a copy,Guide,No,owner_picks_merge,cloud:CL-CONF,,,real_file_visible,موجود,
+Wait and measure cloud processing,Cloud files,بلا موافقة (L4 لا ينطبق),PC agent,,Guide,No,wait_measured,cloud:CL-3,,,sync_roundtrip,موجود,
+Turn off Work Offline in Outlook,Email,مرشّح L4 مستقبلًا,PC agent,,Run,No,work_offline_off,email:EM-1,guided:guided_technician,,mail_send_receive,ناقص,لا سكربت: خطوات مكتوبة برك
+Close stuck Outlook and reopen,Email,مرشّح L4 مستقبلًا,PC agent,Ask if a draft is open,Run,No,process_kill_reopen,email:EM-2,script:employee_consent,outlook_offline_outbox,mail_send_receive,موجود,
+Clear a stuck outbox and resend,Email,مرشّح L4 مستقبلًا,PC agent,Keep a copy of the message,Run,No,outbox_clear_resend,email:EM-4,guided:guided_technician,,mail_send_receive,ناقص,لا سكربت: خطوات مكتوبة برك
+Disable a crashing Outlook add-in,Email,مرشّح L4 مستقبلًا,PC agent,Never security add-ins,Run,No,addin_disable,email:EM-6,script:employee_consent,UNCARDED,,ناقص,لا تحقق؛ سكربت بلا بطاقة
+Rebuild the Outlook search index,Email,مرشّح L4 مستقبلًا,PC agent,,Run,No,index_rebuild:outlook,email:EM-5,guided:guided_technician,,search_returns,ناقص,لا سكربت: خطوات مكتوبة برك
+Rebuild the Outlook data file (OST),Email,مرشّح L4 مستقبلًا,PC agent,All mail is synced to the server,Run,No,ost_rebuild,email:EM-7,script:technician_approval,outlook_creds_ost,mail_send_receive,متعارض,تعارض عالي في السجلّ الموحّد
+Clear saved passwords in a sign-in loop,Email,مرشّح L4 مستقبلًا,PC agent,User knows their password,Run,No,credentials_clear,email:EM-11,script:technician_approval,outlook_creds_ost,mail_send_receive,متعارض,تعارض عالي في السجلّ الموحّد
+Create a new Outlook profile,Email,Tech approval,PC agent,Last resort,Approval: approver,No,outlook_profile_new,email:EM-14,guided:guided_technician,,mail_send_receive,ناقص,لا سكربت: خطوات مكتوبة برك
+Repair a local archive (PST) with backup,Email,Tech approval,PC agent,Backup first,Approval: approver,No,pst_repair_with_backup,email:EM-13,guided:guided_technician,,,ناقص,لا تحقق؛ لا سكربت: خطوات مكتوبة برك
+Archive a full mailbox,Email,Tech approval,AD / Microsoft 365,,Approval: approver,No,mailbox_archive_quota,email:EM-8,directory:technician_approval,,mail_send_receive,موجود,
+Restore deleted mail,Email,Tech approval,AD / Microsoft 365,Owner asked for it,Approval: approver,No,mail_restore_task,email:EM-12,directory:technician_approval,,,ناقص,لا تحقق
+Release a quarantined sender,Email,Tech approval,AD / Microsoft 365,Sender checked,Approval: approver,No,quarantine_release,email:EM-9,directory:technician_approval,,mail_send_receive,موجود,
+Fix mail rules or signature,Email,Tech approval,AD / Microsoft 365,Show the rule before changing it,Approval: approver,No,rules_fix,email:EM-10,directory:technician_approval,,mail_send_receive,موجود,
+Guide: add the mail account on the phone,Email,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,mobile_account_readd,email:EM-D,,,mail_send_receive,موجود,
+Search for the file by name,Files,مرشّح L4 مستقبلًا,PC agent,Names only,Run,No,search_by_name,files:FL-1,directory:technician_approval,,file_opens_by_owner,موجود,
+Restore from the recycle bin,Files,مرشّح L4 مستقبلًا,PC agent,,Run,No,recycle_restore,files:FL-2,directory:technician_approval,,file_opens_by_owner,موجود,
+Restore an older version,Files,Tech approval,AD / Microsoft 365,Keep the current version,Approval: approver,No,version_history_restore,files:FL-3,directory:technician_approval,,file_opens_by_owner,موجود,
+Restore from Previous Versions,Files,Tech approval,PC agent,Restore as a copy,Approval: approver,No,previous_versions_restore,files:FL-5,directory:technician_approval,,file_opens_by_owner,موجود,
+Restore from backup to another place,Files,Tech approval,Server / network,Never overwrite,Approval: approver,No,backup_restore_elsewhere_first,files:FL-7,directory:technician_approval,,file_opens_by_owner,موجود,
+Guide: recover an unsaved document,Files,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,autorecover,files:FL-6,,,file_opens_by_owner,موجود,
+Guide: ask the colleague who has a copy,Files,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,ask_colleague_copy,files:FL-4,,,file_opens_by_owner,موجود,
+Tell the user to stop using a dying disk,Files,بلا موافقة (L4 لا ينطبق),AI guides user,Do not write to the disk,Escalate,No,stop_using_device,files:FL-DISK; files:FL-8,,,ticket_with_disk_health; ticket_enriched,موجود,
+Hand off: image the dying disk,Files,بلا موافقة (L4 لا ينطبق),Person (AI opens ticket),Attach SMART report,Escalate,No,escalate:imaging,files:FL-DISK,,,ticket_with_disk_health,موجود,
+Hand off: data recovery,Files,بلا موافقة (L4 لا ينطبق),Person (AI opens ticket),Attach timeline,Escalate,No,escalate:recovery,files:FL-8,,,ticket_enriched,موجود,
+Guide: turn on phone app notifications,Phone,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,app_notifications_on,mobile:MB-4,,,test_mail_with_notification,موجود,
+Guide: stop battery saver killing the app,Phone,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,battery_exemption,mobile:MB-1,,,test_mail_with_notification,موجود,
+Guide: turn off data saver or Do Not Disturb,Phone,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,data_saver_dnd_off,mobile:MB-2,,,test_mail_with_notification,موجود,
+Guide: set phone time to automatic,Phone,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,phone_time_auto,mobile:MB-3,,,authenticator_code_accepted,موجود,
+Guide: clear cache or reinstall the app,Phone,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,app_cache_reinstall,mobile:MB-6,,,,ناقص,لا تحقق
+Guide: remove and add the work account,Phone,بلا موافقة (L4 لا ينطبق),AI guides user,MFA still works on another method,Guide,No,account_remove_readd,mobile:MB-5,,,test_mail_with_notification,موجود,
+Guide: make the phone compliant,Phone,بلا موافقة (L4 لا ينطبق),AI guides user,Never change the compliance rule,Guide,No,compliance_fix,mobile:MB-7,,,test_mail_with_notification,موجود,
+Hand off: enrolment server error,Phone,بلا موافقة (L4 لا ينطبق),Person (AI opens ticket),Attach screenshot and error code,Escalate,No,escalate:admin,network:N-PUBLIC-POLICY; printer:PR-DEF-POLICY; mobile:MB-8,,,ticket_enriched,موجود,
+Restart the audio service,Audio and video,مرشّح L4 مستقبلًا,PC agent,,Run,Yes (audio),service_restart:Audiosrv,av:AV-1.7,script:technician_approval,audio,audio_tone_heard,موجود,
+Set the default sound device,Audio and video,مرشّح L4 مستقبلًا,PC agent,,Run,No,audio_default_device_set,av:AV-1.5,guided:guided_technician,,audio_tone_heard,ناقص,لا سكربت: خطوات مكتوبة برك
+Pick the right device inside the app,Audio and video,مرشّح L4 مستقبلًا,PC agent,,Run,No,app_device_select,av:AV-1.8,guided:guided_technician,,,ناقص,لا تحقق؛ لا سكربت: خطوات مكتوبة برك
+Allow microphone or camera for the app,Audio and video,مرشّح L4 مستقبلًا,PC agent,The user agrees first,Run,No,privacy_permission_grant,av:AV-1.6,script:employee_consent,teams_audio_mic,,ناقص,لا تحقق
+Switch Bluetooth headset to the right profile,Audio and video,مرشّح L4 مستقبلًا,PC agent,,Run,No,bt_repair_correct_profile,av:AV-2.10,guided:guided_technician,,audio_tone_heard,ناقص,لا سكربت: خطوات مكتوبة برك
+Fix the dock driver,Audio and video,مرشّح L4 مستقبلًا,PC agent,Approved source,Run,No,dock_driver,av:AV-2.11,guided:guided_technician,,,ناقص,لا تحقق؛ لا سكربت: خطوات مكتوبة برك
+Fix the wireless display driver,Audio and video,مرشّح L4 مستقبلًا,PC agent,,Run,No,wifi_direct_driver,av:AV-2.12; rooms:RM-7,guided:guided_technician,,shared_content_shown,ناقص,لا سكربت: خطوات مكتوبة برك
+Clean reinstall of the display driver,Audio and video,Tech approval,PC agent,Screen may go black for a moment,Approval: approver,No,display_driver_clean_reinstall,av:AV-3.13,guided:guided_technician,,second_screen_seen,ناقص,لا سكربت: خطوات مكتوبة برك
+Guide: open the camera shutter,Audio and video,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,check_privacy_shutter,av:AV-0.1,,,camera_preview_seen,موجود,
+Guide: unmute with the headset button,Audio and video,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,unmute_headset_button,av:AV-0.2,,,mic_signal_level,موجود,
+Guide: check the port or cable,Audio and video,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,port_check,av:AV-0.3,,,audio_tone_heard,موجود,
+Guide: choose the monitor input,Audio and video,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,monitor_input_select,av:AV-0.4,,,second_screen_seen,موجود,
+Hand off: hardware fault,Audio and video,بلا موافقة (L4 لا ينطبق),Person (AI opens ticket),,Escalate,No,escalate:hardware,signin:S-HELLO-DEAD; performance:P-2; performance:P-BSOD-HW; av:AV-3.14,,,ticket_enriched; ticket_with_disk_health,موجود,
+Sign the meeting room account in again,Meeting rooms,Tech approval,AD / Microsoft 365,,Approval: approver,No,room_account_relogin,rooms:RM-6,directory:technician_approval,,test_call_two_way,موجود,
+Change room booking policy,Meeting rooms,Tech approval,AD / Microsoft 365,Affects everyone who books,Approval: approver,No,resource_policy_change,rooms:RM-9,directory:technician_approval,,,ناقص,لا تحقق
+Guide: pick the right screen source,Meeting rooms,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,screen_source_select,rooms:RM-1,,,shared_content_shown,موجود,
+Guide: plug the cable back,Meeting rooms,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,cable_reconnect,rooms:RM-2,,,shared_content_shown,موجود,
+Guide: wake the room PC,Meeting rooms,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,wake_room_pc,rooms:RM-3,,,shared_content_shown,موجود,
+Guide: join from the room device,Meeting rooms,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,join_from_room_device,rooms:RM-4,,,test_call_two_way,موجود,
+Guide: select the room camera and speaker,Meeting rooms,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,select_room_peripherals,rooms:RM-5,,,test_call_two_way,موجود,
+Guide: use the backup HDMI cable,Meeting rooms,بلا موافقة (L4 لا ينطبق),AI guides user,,Run,No,backup_hdmi_cable,rooms:RM-7,guided:guided_technician,,shared_content_shown,موجود,
+Book another room,Meeting rooms,بلا موافقة (L4 لا ينطبق),AD / Microsoft 365,The organiser agrees,Escalate,No,book_alternate_room,rooms:RM-10,,,,ناقص,لا تحقق
+Hand off: projector or facilities,Meeting rooms,بلا موافقة (L4 لا ينطبق),Person (AI opens ticket),,Escalate,No,escalate:facilities,rooms:RM-10,,,,ناقص,لا تحقق
+Ask for the BitLocker recovery key,Boot and hardware,Tech approval,AD / Microsoft 365,Identity verified; key never in the ticket,Approval: attested+approved,No,bitlocker_key_task,boot:BT-BL,guided:guided_technician,,boot_to_desktop,موجود,
+Run Startup Repair,Boot and hardware,Tech approval,PC agent,Data secured and BitLocker key ready,Approval: approver,No,startup_repair,boot:BT-2.8,guided:guided_technician,,boot_to_desktop,ناقص,لا سكربت: خطوات مكتوبة برك
+Restore to a restore point,Boot and hardware,Tech approval,PC agent,Data secured,Approval: approver,No,system_restore,boot:BT-2.10,guided:guided_technician,,boot_to_desktop,ناقص,لا سكربت: خطوات مكتوبة برك
+Rebuild the boot record (BCD),Boot and hardware,Tech approval,Person (AI opens ticket),Technician runs it; data secured,Approval: technical,No,bcd_rebuild,boot:BT-3.11,guided:guided_technician,,boot_to_desktop,موجود,
+Guide: check the power path,Boot and hardware,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,power_path_check,boot:BT-0.1,,,boot_to_desktop,موجود,
+Guide: unplug USB devices,Boot and hardware,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,detach_usb,boot:BT-0.2,,,boot_to_desktop,موجود,
+Guide: read the beep or light code,Boot and hardware,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,read_beep_code,boot:BT-0.3,,,,ناقص,لا تحقق
+Guide: laptop battery drain reset,Boot and hardware,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,battery_drain_reset,boot:BT-0.4,,,boot_to_desktop,موجود,
+Book a memory reseat,Boot and hardware,بلا موافقة (L4 لا ينطبق),Person (AI opens ticket),A person opens the case,Escalate,No,ram_reseat,boot:BT-1.5,,,,ناقص,لا تحقق
+Hand off: field visit,Boot and hardware,بلا موافقة (L4 لا ينطبق),Person (AI opens ticket),,Escalate,No,escalate:field_visit,boot:BT-1.5; boot:BT-1.6,,,,ناقص,لا تحقق
+Hand off: hardware visit,Boot and hardware,بلا موافقة (L4 لا ينطبق),Person (AI opens ticket),Attach all evidence,Escalate,No,escalate:hardware_visit,boot:BT-ESC,,,ticket_enriched,موجود,
+"Hand off: disk missing, data at risk",Boot and hardware,بلا موافقة (L4 لا ينطبق),Person (AI opens ticket),,Escalate,No,escalate:data_duty,boot:BT-1.7,,,,ناقص,لا تحقق
+Restart the local database service,Field sites,مرشّح L4 مستقبلًا,Server / network,"Service is stopped, not just slow",Run,No,service_restart:db,field:FD-1.7,directory:technician_approval,,trial_sale_full,موجود,
+Close a stuck accounting session,Field sites,Tech approval,Server / network,Unsaved entries can be lost,Approval: approver,No,admin_session_close,field:FD-1.8,directory:technician_approval,,trial_sale_full,موجود,
+Restart or install signing middleware,Field sites,مرشّح L4 مستقبلًا,PC agent,Official installer only,Run,No,middleware_restart_install,field:FD-1b.9,guided:guided_technician,,middleware_service_running; token_certificate_detected,ناقص,لا سكربت: خطوات مكتوبة برك
+Guide: switch on offline mode,Field sites,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,enable_offline_mode,field:FD-0.1,,,owner_confirms,موجود,
+Guide: move sales to the spare register,Field sites,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,move_sales_to_spare,field:FD-0.2,,,owner_confirms,موجود,
+Guide: turn on the back-office server,Field sites,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,power_on_back_server,field:FD-0.4,,,trial_sale_full,موجود,
+Guide: set up the scanner interface again,Field sites,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,scanner_reconfigure,field:FD-0.6,,,trial_sale_full,موجود,
+Guide: check the cash drawer cable and setting,Field sites,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,drawer_cable_setting_check,field:FD-B,,,trial_sale_full,موجود,
+Hand off: ANCE certificate platform,Field sites,بلا موافقة (L4 لا ينطبق),Person (AI opens ticket),Attach certificate status,Escalate,No,escalate:ance,field:FD-1b.10,,,ticket_enriched,موجود,
+Hand off: equipment vendor,Field sites,بلا موافقة (L4 لا ينطبق),Person (AI opens ticket),Attach power and network checks,Escalate,No,escalate:vendor,field:FD-2.11,,,ticket_enriched,موجود,
+Scan the device after a bad link,Security,بلا موافقة (L4 لا ينطبق),PC agent,Tree asks approval; scanning is harmless,Approval: approver,No,device_scan,security:SE-A2,guided:guided_technician,,incident_closed_documented,متعارض,الملف بلا موافقة والشجرة تطلبها؛ لا سكربت: خطوات مكتوبة برك
+Quarantine the mail and block the sender,Security,Tech approval,AD / Microsoft 365,,Approval: approver,No,mail_quarantine_block_sender,security:SE-A2; security:SE-A1,directory:technician_approval,,incident_closed_documented,موجود,
+Isolate the device from the network,Security,Tech approval,PC agent,Consider no approval for confirmed ransomware,Escalate,No,isolate_device,security:SE-A-OPEN; security:SE-B2; security:SE-C; security:SE-F-TOOL,,,ticket_enriched,موجود,
+Preserve evidence,Security,بلا موافقة (L4 لا ينطبق),PC agent,Copy only; change nothing,Escalate,No,preserve_evidence,security:SE-C,,,ticket_enriched,موجود,
+Sign the user out of all sessions,Security,Tech approval,AD / Microsoft 365,,Approval: approver,No,revoke_sessions,security:SE-D-PW; security:SE-D-INFO; security:SE-D-CREDS; security:SE-D,directory:technician_approval,,sessions_revoked_checklist,موجود,
+Force a password reset,Security,Tech approval,AD / Microsoft 365,Identity verified first,Approval: approver,No,pw_reset_task,security:SE-D-PW; security:SE-D-INFO; security:SE-D-CREDS; security:SE-D,directory:technician_approval,,sessions_revoked_checklist,موجود,
+"Check for backdoors (rules, MFA methods, apps)",Security,Tech approval,AD / Microsoft 365,,Approval: approver,No,review_backdoors,security:SE-D-PW; security:SE-D-INFO; security:SE-D-CREDS; security:SE-D,directory:technician_approval,,sessions_revoked_checklist,موجود,
+Change access keys after a lost USB,Security,Tech approval,AD / Microsoft 365,,Approval: approver,No,access_rotation,security:SE-G,directory:technician_approval,,incident_closed_documented,موجود,
+Write up what data was exposed,Security,بلا موافقة (L4 لا ينطبق),Person (AI opens ticket),AI drafts; a person decides,Approval: approver,No,document,security:SE-G,guided:guided_technician,,incident_closed_documented,متعارض,الملف بلا موافقة والشجرة تطلبها
+Lock a lost device,Security,Manager approval,AD / Microsoft 365,Owner reported it lost,Approval: manager,No,remote_lock,security:SE-E,guided:guided_technician,,device_lock_confirmed,موجود,
+Wipe a lost device,Security,Never,Person (AI opens ticket),Cannot be undone; a manager does it,Approval: manager,No,remote_wipe,security:SE-E,guided:guided_technician,,device_lock_confirmed,موجود,
+Close a clean antivirus alert with notes,Security,بلا موافقة (L4 لا ينطبق),PC agent,Scan is clean,Guide,No,close_documented,security:SE-B1,,,incident_closed_documented,موجود,
+Record a scam call and remind the user,Security,بلا موافقة (L4 لا ينطبق),AI guides user,,Guide,No,document_awareness_close,security:SE-F1,,,incident_closed_documented,موجود,
+Hand off: repeated detections,Security,بلا موافقة (L4 لا ينطبق),Person (AI opens ticket),,Escalate,No,escalate:security,security:SE-A-OPEN; security:SE-B2; security:SE-B3; security:SE-POPUP; security:SE-SPAM; security:SE-D-ABROAD; security:SE-F-TOOL,,,ticket_enriched,موجود,
+Hand off: mail forwarding to outside,Security,بلا موافقة (L4 لا ينطبق),Person (AI opens ticket),Attach the rule,Escalate,No,escalate:security_incident,email:EM-10S,,,ticket_enriched,موجود,
+Hand off: suspected ransomware,Security,بلا موافقة (L4 لا ينطبق),Person (AI opens ticket),Urgent,Escalate,No,escalate:specialist,security:SE-C,,,ticket_enriched,موجود,
