@@ -21,7 +21,21 @@
 
 - `GET /api/ops/monitor` (staff)
 - `POST /api/ops/monitor/{profile,maintenance,maintenance-end,checks,events,discovery-tickets}` (lead)
-- `POST /api/ops/psa/{time,entries,void}` (staff)، `psa/{contract,statement}` (lead)
+- `POST /api/ops/psa/{time,entries,void}` (staff)، `psa/statement` (lead)
+- `POST /api/ops/psa/contract` `{tenantId, includedMinutes}`: مالك المنصة أو مفوَّض منه، مع step-up
+- `POST /api/ops/psa/delegate` `{personId, grant}`: مالك المنصة برك، مع step-up
+
+### صلاحية ساعات العقد
+
+lead متاع شركة حريفة ما ينجمش يبدّل ساعاتو. المفوَّض لازم يكون موظف نشط (technician ولا lead) في شركة المالك، ويتثبّت وقت الاستعمال. كل منح وسحب وتغيير ورفض يدخل في الـaudit (القيمة القديمة والجديدة).
+
+### عدم تكرار التذاكر
+
+رقم التذكرة يتحجز تحت مفتاح ثابت قبل الكتابة (`desk/x/`)، فإعادة المحاولة بعد crash تلقى نفس التذكرة. إشارات `hw:` و`event:` تتسجّل مع التغيير نفسو (`outbox`) قبل أي محاولة.
+
+### أنواع الوقت
+
+`onsite`، `phone`، `ticket_work`، `admin`. هي وصف للخدمة المسجّلة برك، ولا وحدة تفتح اتصال بجهاز.
 - `POST /api/ops/tick` ولّى يعمل sweep للـoffline وللإشارات المعلّقة
 
 ## 2. Simulated
@@ -55,10 +69,13 @@
 
 | القرار | التوصية |
 |---|---|
-| شكون يحدّد ساعات العقد: lead متاع الشركة (كيما توّا) ولا مالك المنصة؟ | مالك المنصة، قبل أي استعمال حقيقي |
+| الكود القديم فيه remote assistance (simulated) و`teamviewerClientId`، وهذا يتعارض مع "VeloHood ما يدعمش remote access". نحّيوه؟ | نعم، في PR وحدو بعد ما تأكد |
 | workstation مطفي: تذكرة ولا لا؟ | لا (الافتراضي الحالي) |
 
 ## حدود معروفة
+
+- crash بين تحديث حالة التنبيه وكتابة ملاحظة recovery يضيّع الملاحظة (ما يضيّعش التذكرة).
+- ضمان عدم التكرار يغطي تذاكر المراقبة برك، موش تذاكر `sec-monitor`.
 
 - `offline` معناها "بلا telemetry"، حتى لو الجهاز يبعث حاجة أخرى.
 - الأشهر والتواريخ بـUTC (تونس UTC+1).

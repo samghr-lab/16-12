@@ -7,6 +7,7 @@ import { createOpsApi } from "../lib/platform/ops-http.mjs";
 import { boot, client } from "./helpers/app-harness.mjs";
 
 const T = "acme-corp", LEAD = { personId: "lead1", role: "lead" }, TECH = { personId: "tech1", role: "technician" }, TECH2 = { personId: "tech2", role: "technician" }, EMP = { personId: "e1", role: "employee" };
+const AUTH = { personId: "own1", role: "contract_authority", via: "owner" };
 const NOW = Date.parse("2026-12-15T10:00:00Z");
 async function world({ auditFails = false } = {}) {
   let clock = NOW; const now = () => clock, store = createMemoryStore();
@@ -16,10 +17,10 @@ async function world({ auditFails = false } = {}) {
   const psa = createPsa({ store, tenantId: T, desk, now, auditStrict: async () => { if (auditFails) throw new Error("down"); } });
   return { store, desk, psa, mon, man, set: (iso) => { clock = Date.parse(iso); } };
 }
-const entry = (ticketId, x = {}) => ({ actor: TECH, ticketId, minutes: 30, kind: "remote", billable: true, ...x });
+const entry = (ticketId, x = {}) => ({ actor: TECH, ticketId, minutes: 30, kind: "ticket_work", billable: true, ...x });
 
 test("P31-1 statement: billable minutes against the contract, overage, monitoring tickets marked", async () => {
-  const w = await world(); await w.psa.setContract({ actor: LEAD, includedMinutes: 60 });
+  const w = await world(); await w.psa.setContract({ actor: AUTH, includedMinutes: 60 });
   await w.psa.logTime(entry(w.mon, { minutes: 50 })); await w.psa.logTime(entry(w.man, { minutes: 25 })); await w.psa.logTime(entry(w.man, { minutes: 15, billable: false }));
   const s = await w.psa.statement({ month: "2026-12" });
   assert.deepEqual([s.includedMinutes, s.billableMinutes, s.nonBillableMinutes, s.remainingMinutes, s.overageMinutes, s.simulated], [60, 75, 15, 0, 15, true]);
@@ -29,7 +30,7 @@ test("P31-1 statement: billable minutes against the contract, overage, monitorin
 test("P31-2 no contract = unknown, never zero or unlimited; a later contract does not rewrite an earlier month", async () => {
   const w = await world(); await w.psa.logTime(entry(w.man));
   let s = await w.psa.statement({ month: "2026-12" }); assert.deepEqual([s.includedMinutes, s.remainingMinutes, s.overageMinutes], [null, null, null]);
-  await w.psa.setContract({ actor: LEAD, includedMinutes: 600 }); w.set("2027-01-05T10:00:00Z"); await w.psa.setContract({ actor: LEAD, includedMinutes: 100 });
+  await w.psa.setContract({ actor: AUTH, includedMinutes: 600 }); w.set("2027-01-05T10:00:00Z"); await w.psa.setContract({ actor: AUTH, includedMinutes: 100 });
   assert.equal((await w.psa.statement({ month: "2026-12" })).includedMinutes, 600); assert.equal((await w.psa.statement({ month: "2027-01" })).includedMinutes, 100);
   assert.equal((await w.psa.statement({ month: "2026-11" })).includedMinutes, null);
   for (const month of ["2026-13", "26-12", "", null]) assert.equal((await w.psa.statement({ month })).error, "bad_request");
@@ -40,7 +41,8 @@ test("P31-3 refusals: role, unknown ticket, bad minutes/kind/billable/date, audi
     [{ billable: "yes" }, "bad_request"], [{ date: "2026-12-16" }, "bad_request"], [{ date: "2026-09-01" }, "bad_request"], [{ date: "2026-02-30" }, "bad_request"], [{ requestId: "../x" }, "bad_request"]])
     assert.equal((await w.psa.logTime(entry(w.man, x))).error, error, JSON.stringify(x));
   assert.equal((await w.psa.setContract({ actor: TECH, includedMinutes: 60 })).error, "forbidden");
-  for (const includedMinutes of [-1, 1.5, 100001, "60"]) assert.equal((await w.psa.setContract({ actor: LEAD, includedMinutes })).error, "bad_request");
+  assert.equal((await w.psa.setContract({ actor: LEAD, includedMinutes: 60 })).error, "forbidden", "a lead is not the contract authority");
+  for (const includedMinutes of [-1, 1.5, 100001, "60"]) assert.equal((await w.psa.setContract({ actor: AUTH, includedMinutes })).error, "bad_request");
   const d = await world({ auditFails: true }); assert.equal((await d.psa.logTime(entry(d.man))).error, "unavailable"); assert.equal((await d.psa.entries(d.man)).entries.length, 0);
 });
 test("P31-4 the same request id is counted once; a void keeps the trace and only the author or a lead can do it", async () => {
@@ -79,10 +81,18 @@ test("P31-7 end to end on the real server (VD_OPS=1): simulated fleet -> monitor
     assert.equal((await post("monitor/events", { deviceId: dev, events: [{ type: "disk_error", at: w.now() }] })).tickets.length, 1);
     assert.ok((await post("monitor/discovery-tickets")).opened >= 1);
     const view = (await c.call("GET", "/api/ops/monitor")).data; assert.equal(view.profiles[0].role, "server");
-    await post("psa/contract", { includedMinutes: 120 });
-    const ticketId = tick.monitoring.tickets[0].ticketId; await post("psa/time", { ticketId, minutes: 20, kind: "remote", billable: true });
+    /* a technician of the owner company cannot set hours until the owner delegates it, and needs step-up */
+    const made = await (async () => { await c.stepUp(); const r = await c.call("POST", "/api/onboarding", { step: "employee", displayName: "Tech One", role: "technician", login: "tech1" }); assert.equal(r.status, 201, r.text); return r.data; })();
+    const t = client(w); await t.activate(made.activationCode, "tech1"); await t.signIn(); await t.stepUp();
+    const contract = { tenantId: "velodesk-owner", includedMinutes: 120 }, asTech = () => t.call("POST", "/api/ops/psa/contract", contract);
+    assert.equal((await asTech()).status, 403);
+    const tid = (await w.app.services.store.list("person/")).map((e) => e.value).find((p) => p.displayName === "Tech One").personId;
+    await c.stepUp(); await post("psa/delegate", { personId: tid, grant: true }); assert.equal((await asTech()).status, 200);
+    await post("psa/delegate", { personId: tid, grant: false }); assert.equal((await asTech()).status, 403);
+    assert.equal((await c.call("POST", "/api/ops/psa/contract", { tenantId: "no-such-co", includedMinutes: 1 })).status, 404);
+    const ticketId = tick.monitoring.tickets[0].ticketId; await post("psa/time", { ticketId, minutes: 20, kind: "ticket_work", billable: true });
     assert.equal((await post("psa/entries", { ticketId })).entries.length, 1);
     const st = await post("psa/statement", { month: new Date(w.now()).toISOString().slice(0, 7) }); assert.deepEqual([st.billableMinutes, st.remainingMinutes, st.tickets[0].fromMonitoring], [20, 100, true]);
-    assert.equal((await c.call("POST", "/api/ops/psa/time", { ticketId, minutes: 20, kind: "remote", billable: true }, { noCsrf: true })).status >= 400, true);
+    assert.equal((await c.call("POST", "/api/ops/psa/time", { ticketId, minutes: 20, kind: "ticket_work", billable: true }, { noCsrf: true })).status >= 400, true);
   } finally { await w.app.close(); }
 });
