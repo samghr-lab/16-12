@@ -1,0 +1,47 @@
+# Evidence for the Device Agent Write-VdLog concurrent-append MEASUREMENT on a hosted runner. windows-2025 = Windows Server 2025 (x64) ONLY. No TPM, no domain, no snapshot. No secrets, no deployment.
+name: s5-windows-lograce
+on:
+  workflow_dispatch:
+  push:
+    branches: [p7/lograce]
+    paths: ["agent/device/**", "tools/win-vm-test/Run-LogRace.ps1", ".github/workflows/s5-windows-lograce.yml"]
+permissions:
+  contents: read
+jobs:
+  s5-lograce:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package.json
+      - name: Environment facts
+        shell: powershell
+        run: |
+          $PSVersionTable | Out-String
+          (Get-CimInstance Win32_OperatingSystem | Select-Object Caption,Version,BuildNumber,OSArchitecture | Format-List | Out-String)
+          try { Get-Tpm | Out-String } catch { 'Get-Tpm unavailable' }
+      - name: Write-VdLog race measurement
+        shell: powershell
+        run: |
+          .\tools\win-vm-test\Run-LogRace.ps1 -Repo "$env:GITHUB_WORKSPACE" -Evidence "$env:RUNNER_TEMP\vd\ev-lr"
+          $a=$LASTEXITCODE
+          .\tools\win-vm-test\Run-LogRace.ps1 -Repo "$env:GITHUB_WORKSPACE" -Evidence "$env:RUNNER_TEMP\vd\ev-lr2" -NoReader
+          if($a -ne 0 -or $LASTEXITCODE -ne 0){ exit 1 }
+      - name: Show results
+        if: always()
+        shell: powershell
+        run: Get-Content "$env:RUNNER_TEMP\vd\ev-lr\summary.txt" -ErrorAction SilentlyContinue; Get-Content "$env:RUNNER_TEMP\vd\ev-lr2\summary.txt" -ErrorAction SilentlyContinue
+      - uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        if: always()
+        with:
+          name: s5-lograce-evidence-windows-2025
+          path: |
+            ${{ runner.temp }}/vd/ev-lr
+            ${{ runner.temp }}/vd/ev-lr2
+          retention-days: 14

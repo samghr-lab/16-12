@@ -1,6 +1,5 @@
 import test from "node:test"; import assert from "node:assert/strict";
-import fs from "node:fs"; import path from "node:path"; import vm from "node:vm";
-import { validateTicket, ticketVersion, buildTicket, newReportId } from "../lib/business/ticket.mjs";
+import fs from "node:fs"; import path from "node:path"; import { buildTicket } from "../lib/business/ticket.mjs";
 
 /* Personal and Business share engines (lib/fix) but never workflows. These tests read the real source and fail if the boundary is crossed. */
 const ROOT = process.cwd();
@@ -17,7 +16,8 @@ function resolveSpec(from, spec, files) {
   for (const c of [base, base + ".js", base + ".mjs", base + "/index.js"]) if (files.has(c)) return c;
   return base;
 }
-const isBusiness = (f) => f.startsWith("lib/business/");
+/* S4: lib/platform/ is the Business composition layer (it wires login, sessions, limits and the report pipeline); Personal/shared/runtime files must never reach it */
+const isBusiness = (f) => f.startsWith("lib/business/") || f.startsWith("lib/platform/");
 const isTest = (f) => f.startsWith("tests/");
 const isPersonalOrShared = (f) => !isBusiness(f) && !isTest(f) && !f.startsWith("tools/");
 /* files: Map(relative path -> source). Returns a list of boundary violations. */
@@ -38,14 +38,16 @@ export function violations(files) {
 const real = new Map(walk(ROOT).filter((p) => CODE.test(p) && !p.includes("/fixtures/")).map((p) => [rel(p), fs.readFileSync(p, "utf8")]));
 
 test("boundary: the project scan sees the files it must guard", () => {
-  for (const f of ["public/fix/app.js", "public/fix/history.js", "netlify/functions/diagnose.js", "lib/fix/catalog.mjs", "lib/business/ticket.mjs", "lib/business/servicedesk-adapter.mjs", "lib/business/servicedesk-model.mjs", "lib/business/fix-registry.mjs", "lib/business/agent-permit-contract.mjs", "tests/helpers/servicedesk-fake.mjs", "tests/helpers/agent-permit-fake.mjs"]) assert.ok(real.has(f), f);
+  for (const f of ["netlify/functions/diagnose.js", "lib/fix/catalog.mjs", "lib/business/ticket.mjs", "lib/business/servicedesk-adapter.mjs", "lib/business/servicedesk-model.mjs", "lib/business/fix-registry.mjs", "lib/business/agent-permit-contract.mjs", "tests/helpers/servicedesk-fake.mjs", "tests/helpers/agent-permit-fake.mjs"]) assert.ok(real.has(f), f);
   assert.ok(![...real.keys()].some((f) => f === "lib/business/servicedesk-fake.mjs"), "the fake must live under tests/ only");
 });
 test("boundary: no Personal / shared / runtime file can reach a Business module or a test helper (direct or through other files)", () => {
   assert.deepEqual(violations(real), []);
 });
 test("boundary: Business modules depend only on the shared engines, never on Personal files, pages or functions", () => {
-  for (const f of real.keys()) if (isBusiness(f)) for (const s of importsOf(real.get(f))) assert.ok(s.startsWith("./") || s.startsWith("../fix/") || s.startsWith("node:") || s === "../limits/approval-window.mjs" /* the ONE shared leaf (imports nothing) holding the approval window parameter */, f + " imports " + s);
+  const PLATFORM_OK = ["./", "../business/", "../store/", "../identity/", "../authority/", "../privacy/", "../integrity/", "../limits/", "../fix/", "node:"]; /* S4: the composition layer may use the Business and store/identity libraries, nothing Personal */
+  for (const f of real.keys()) if (f.startsWith("lib/platform/")) for (const s of importsOf(real.get(f))) assert.ok(PLATFORM_OK.some((p) => s.startsWith(p)), f + " imports " + s);
+  for (const f of real.keys()) if (isBusiness(f) && !f.startsWith("lib/platform/")) for (const s of importsOf(real.get(f))) assert.ok(s.startsWith("./") || s.startsWith("../fix/") || s.startsWith("node:") || s === "../limits/approval-window.mjs" /* the ONE shared leaf (imports nothing) holding the approval window parameter */, f + " imports " + s);
   for (const f of real.keys()) if (isBusiness(f)) assert.ok(!/history\.js|VDHistory|diagnostic-history/.test(real.get(f)), f + " must not know about the Personal history");
 });
 test("boundary: the checker itself catches a crossing (negative tests on synthetic projects)", () => {
@@ -66,43 +68,16 @@ test("boundary: the checker itself catches a crossing (negative tests on synthet
 });
 test("boundary: Personal runtime files contain no ticket / company / Service Desk workflow code", () => {
   const RE = /companyId|service\s?desk|servicedesk|buildTicket|createTicket|submitTicket|velodesk-ticket|externalRef|createSubmitter|firstLineStep|actionStep|mapPriority/i;
-  const personal = [...real.keys()].filter((f) => (f.startsWith("public/fix/") && f !== "public/fix/history.js") || f.startsWith("netlify/functions/") || f === "tools/build-fix.mjs");
-  assert.ok(personal.length >= 8);
+  const personal = [...real.keys()].filter((f) => f.startsWith("netlify/functions/") || f === "tools/build-fix.mjs").sort();
+  assert.deepEqual(personal, ["netlify/functions/_catalog.js", "netlify/functions/_lib.js", "netlify/functions/diagnose.js", "tools/build-fix.mjs"]);
   for (const f of personal) assert.ok(!RE.test(real.get(f)), f + " mentions " + (real.get(f).match(RE) || [])[0]);
   // there is no endpoint that could create a ticket, for anyone
   for (const f of [...real.keys()].filter((x) => x.startsWith("netlify/functions/"))) assert.ok(!/ticket/i.test(real.get(f)), f);
 });
-test("boundary: the history module only NAMES ticket/company concepts to forbid them", () => {
-  const src = real.get("public/fix/history.js"); const m = /const FORBIDDEN = \[([^\]]*)\]/.exec(src); assert.ok(m, "FORBIDDEN list present");
-  const names = m[1].match(/"([^"]+)"/g).map((x) => x.slice(1, -1));
-  for (const n of ["ticket", "priority", "assignee", "technician", "sla", "companyid", "tenant", "approval", "workspace", "externalref"]) assert.ok(names.includes(n), n);
-  assert.ok(!/companyId|servicedesk/i.test(src.replace(m[0], "")), "no other use of company / Service Desk terms");
-});
 
-/* ---------- the two data models reject each other ---------- */
-const VH = (() => { const ctx = {}; ctx.window = ctx; vm.createContext(ctx); vm.runInContext(fs.readFileSync("public/fix/history.js", "utf8"), ctx); return ctx.VDHistory; })();
-/* The module runs in a vm realm: copy its error list into THIS realm, otherwise deepEqual/notDeepEqual against [] compare across realms and prove nothing. */
-const H = { create: (o) => JSON.parse(JSON.stringify(VH.create(o))), validate: (x) => Array.from(VH.validate(x), String) };
 const ai = async () => ({ category: "Other", impact: {}, evidence: [] });
-test("boundary: a Personal history record is not a ticket, and a ticket is not a history record", async () => {
-  const rec = H.create({ problem: "My PC is slow", lang: "en" }); assert.deepEqual(H.validate(rec), []);
-  assert.equal(ticketVersion(rec), 0); assert.notDeepEqual(validateTicket(rec), []);
-  const t = await buildTicket({ reportId: newReportId(), workspace: { companyId: "acme-corp" }, description: "x problem", conversation: [], now: "2026-11-10T08:00:00Z" }, ai);
-  assert.deepEqual(validateTicket(t), []); assert.notDeepEqual(H.validate(t), []);
-  const v1 = JSON.parse(fs.readFileSync("tests/fixtures/ticket-v1.json", "utf8")); assert.notDeepEqual(H.validate(v1), []);
-  // a history record cannot be turned into a ticket by adding fields, nor a ticket smuggled into history
-  for (const extra of [{ ticket: {} }, { priority: "High" }, { assignee: "tech" }, { sla: {} }, { companyId: "acme-corp" }, { workspace: { companyId: "acme-corp" } }, { status: "new" }, { approval: "approved" }, { externalRef: {} }])
-    assert.notDeepEqual(H.validate({ ...rec, ...extra }), [], JSON.stringify(extra));
-  assert.notDeepEqual(H.validate({ ...rec, fixes: [{ fixId: "dns", approval: "approved" }] }), [], "nested ticket-like fields are rejected too");
-});
 test("boundary: Business ticket creation still needs a company, so a Personal conversation can never become a ticket by accident", async () => {
-  const rec = H.create({ problem: "My PC is slow", lang: "en" });
+  const rec = { problem: { text: "My PC is slow" }, conversation: [] };
   await assert.rejects(() => buildTicket({ description: rec.problem.text, conversation: rec.conversation }, ai), /company/i);
   await assert.rejects(() => buildTicket(rec, ai));
-});
-test("boundary: Personal history is never part of any request body to the server", () => {
-  const app = real.get("public/fix/app.js");
-  const fetches = app.match(/fetch\([^;]*;/g) || []; assert.equal(fetches.length, 1); assert.match(fetches[0], /\/api\/diagnose/);
-  assert.ok(!/VDHistory|vd_history|\bH\./.test(fetches[0]), "the request must not reference the saved history");
-  for (const f of [...real.keys()].filter((x) => x.startsWith("netlify/functions/"))) assert.ok(!/vd_history|diagnostic-history/.test(real.get(f)), f + " must not know the history");
 });

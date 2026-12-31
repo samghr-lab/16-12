@@ -1,0 +1,14 @@
+# Every change to these paths needs a review by the code owner (turn on "Require review from Code Owners" in the branch protection, see deploy/github-branch-protection.json).
+# A SECOND reviewer (owner decision) should be added next to @samghr-lab; a single owner reviewing his own PRs is not separation of duties.
+*                                   @samghr-lab
+/lib/store/                         @samghr-lab
+/lib/platform/                      @samghr-lab
+/agent/                             @samghr-lab
+/tests/agent-separation.test.mjs    @samghr-lab
+/tests/edition-boundary.test.mjs    @samghr-lab
+/.github/                           @samghr-lab
+/deploy/                            @samghr-lab
+/Dockerfile                         @samghr-lab
+/docs/isms/                         @samghr-lab
+/package.json                       @samghr-lab
+/package-lock.json                  @samghr-lab

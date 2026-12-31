@@ -1,6 +1,6 @@
 /* BREAK-IT / structured fuzzing. Seeded PRNG (reproducible: a failure prints the seed + case number). Property = "never throws, never accepts what it must not, fails closed".
    [simulated] / [source-proven]. Case counts are asserted so the volume cannot silently shrink. */
-import test, { beforeEach } from "node:test";
+import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import crypto from "node:crypto";
@@ -15,10 +15,8 @@ import { VERIFIED_BY } from "../lib/business/fix-registry.mjs";
 import { createAttestationService, WIRE, WARNING } from "../lib/business/attestation.mjs";
 import { parseAgentPaste, FIX_MODES, OUTCOMES } from "../lib/fix/agent-result.mjs";
 import { world, T, signMatrix, matrixFor } from "./helpers/attack-world.mjs";
-import { makeInstance, setEnv, blobs } from "./helpers/coach-harness.mjs";
 
 globalThis.fetch = async () => new Response("{}", { status: 200 });
-beforeEach(() => { blobs.reset(); setEnv(); });
 const rng = (seed) => { let a = seed >>> 0; return () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 const pick = (r, a) => a[Math.floor(r() * a.length)], int = (r, n) => Math.floor(r() * n);
 const JUNK = () => [null, undefined, NaN, Infinity, -Infinity, -0, 0, 1, -1, 1.5, 2 ** 53, 2 ** 64, true, false, "", " ", "\0", "\n", "__proto__", "constructor", "x".repeat(5000), "é", "‮", "\ud800", "👍", [], {}, [[]], [null], { a: { b: { c: {} } } }, "../../etc/passwd", "<script>", "' OR 1=1 --", "%00", "NaN", "null", "undefined", "true", "0", "-1", "1e999", "pr_" + "0".repeat(32), "rn_" + "0".repeat(32), "dv_" + "0".repeat(32)];
@@ -101,23 +99,4 @@ test(`F-08 Service Desk response parsers: ${N} hostile bodies -> never throw, fa
   const seed = 808, r = rng(seed); const t = { id: 5, priority: "P2", status: "Open", category: "General", requester_name: "A", requester_email: "a@b.co", description: "x", channel: "Phone", created_at: "2026-01-01 00:00:00" }; let n = 0;
   for (let i = 0; i < N; i++) for (const [name, fn, base] of [["ticket", parseTicket, t], ["run", parseRun, { run: { id: 1, mission_id: 1, status: "awaiting_approval", params: {}, steps: [] } }], ["list", parseTicketList, { tickets: [t] }], ["detail", parseDetail, { detail: "x" }]]) { const x = r() < 0.9 ? mutate(base, r) : pick(r, JUNK()); let res; try { res = fn(x); } catch (e) { assert.fail(failAt(seed, i, name + " threw " + e.message)); } n++; if (name === "ticket" && res && res.ok) { assert.ok(Number.isInteger(x.id) && x.id > 0); assert.ok(["P1", "P2", "P3", "P4"].includes(x.priority)); } }
   assert.ok(n >= N * 4);
-});
-
-test("F-09 Coach: 3000 random bearer tokens + EVERY single-character change of a genuine token (positions x 3 substitutions) -> never accepted; admin-key validator agrees with an independent oracle on 10000 random keys", async () => {
-  const i = await makeInstance(); const { registerAndLogin, auth } = await import("./helpers/coach-harness.mjs"); const tok = (await registerAndLogin(i, "f@x.com")).token; const lib = await i.lib(); const r = rng(909);
-  assert.ok(await lib.userFromToken(tok), "control: the genuine token is accepted");
-  for (let k = 0; k < 3000; k++) { const t = r() < 0.5 ? crypto.randomBytes(int(r, 200)).toString(pick(r, ["base64url", "hex", "utf8", "latin1"])) : pick(r, JUNK()); let u; try { u = await lib.userFromToken(typeof t === "string" ? t : String(t)); } catch (e) { assert.fail("userFromToken threw on random token " + k + ": " + e.message); } assert.equal(u, null, "random token accepted #" + k); }
-  const alpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_."; let tested = 0;
-  for (let p = 0; p < tok.length; p++) for (let s = 0; s < 3; s++) { let c = alpha[int(r, alpha.length)]; if (c === tok[p]) c = c === "A" ? "B" : "A"; const t2 = tok.slice(0, p) + c + tok.slice(p + 1); tested++; assert.equal(await lib.userFromToken(t2), null, "one-char change accepted at " + p); }
-  assert.ok(tested >= tok.length * 3);
-  const oracle = (k) => typeof k === "string" && k.length > 0 && ((/^[0-9a-fA-F]+$/.test(k) && k.length >= 64) || (/^[A-Za-z0-9_-]+$/.test(k) && !/^[0-9a-fA-F]+$/.test(k) && k.length >= 43)) && new Set(k).size >= 10;
-  for (let k = 0; k < 10000; k++) { const s = r() < 0.5 ? crypto.randomBytes(int(r, 80)).toString(pick(r, ["hex", "base64url", "base64"])) : "ab".repeat(int(r, 60)) + String.fromCharCode(33 + int(r, 90)).repeat(int(r, 3)); assert.equal(lib.adminKeyProblem(s) === null, oracle(s), "adminKeyProblem disagrees with the oracle for " + JSON.stringify(s.slice(0, 30))); }
-});
-
-test("F-09b regression: a session token is accepted only in its canonical spelling (the unused low bits of the last signature character may not be altered)", async () => {
-  const i = await makeInstance(); const { registerAndLogin } = await import("./helpers/coach-harness.mjs"); const tok = (await registerAndLogin(i, "g@x.com")).token; const lib = await i.lib();
-  assert.ok(await lib.userFromToken(tok), "control: the genuine token is accepted");
-  const alpha = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"; const last = tok[tok.length - 1]; let aliases = 0;
-  for (const c of alpha) { if (c === last) continue; const t2 = tok.slice(0, -1) + c; if (Buffer.from(t2.split(".")[1], "base64url").equals(Buffer.from(tok.split(".")[1], "base64url"))) { aliases++; assert.equal(await lib.userFromToken(t2), null, "non-canonical alias of the genuine signature must be refused: " + c); } }
-  assert.equal(aliases, 3, "non-vacuity: exactly 3 other spellings decode to the same 32 bytes");
 });

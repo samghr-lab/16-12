@@ -1,13 +1,12 @@
-/* B1 integrity & supply chain: sign-then-hash manifest, seal tool, browser verifier, signed Agent results (nonce + device binding).
+/* B1 integrity & supply chain: sign-then-hash manifest, seal tool, signed Agent results (nonce + device binding).
    Evidence level: [source-proven] + [simulated] (fake store). Nothing here was run on Windows or Netlify; Authenticode signing is simulated by editing the file. */
+import { assertKeyUsable } from "../lib/integrity/key-acl.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import vm from "node:vm";
 import crypto from "node:crypto";
-import { webcrypto } from "node:crypto";
 import { canonicalJson, buildManifest, signManifest, verifyManifest, checkFiles, generateSigningKey, keyFingerprint } from "../lib/integrity/manifest.mjs";
 import { seal, checkSeal, TRACKED, MANIFEST, SIG, PUBKEY } from "../tools/seal.mjs";
 import { RUN_ID_RE as SR_RUN_RE, createChallengeService, signResult, verifySignedResult, newDeviceKey, RESULT_SCHEMA_V2 } from "../lib/integrity/signed-result.mjs";
@@ -22,11 +21,11 @@ test("canonicalJson: key order does not matter; undefined/NaN are refused", () =
   assert.throws(() => canonicalJson({ a: undefined })); assert.throws(() => canonicalJson({ a: NaN })); assert.throws(() => canonicalJson(new Date()));
 });
 const K = generateSigningKey(), K2 = generateSigningKey();
-const mk = () => buildManifest({ files: { "public/fix/VeloDesk-Agent.ps1": Buffer.from("agent-v1"), "public/fix/catalog.js": Buffer.from("cat") }, version: 3, builtAt: "2026-11-15T00:00:00Z" });
+const mk = () => buildManifest({ files: { "public/health/Collect-VeloDesk.ps1": Buffer.from("agent-v1"), "public/health/fixes.js": Buffer.from("cat") }, version: 3, builtAt: "2026-11-15T00:00:00Z" });
 test("manifest: valid signature passes; any change to the manifest fails; another key fails; rollback is refused", () => {
   const m = mk(), s = signManifest(m, K.privateKeyPem);
   assert.deepEqual(verifyManifest(m, s, K.publicKeyPem), { ok: true, version: 3 });
-  const t = structuredClone(m); t.files["public/fix/catalog.js"].sha256 = "0".repeat(64);
+  const t = structuredClone(m); t.files["public/health/fixes.js"].sha256 = "0".repeat(64);
   assert.equal(verifyManifest(t, s, K.publicKeyPem).reason, "bad_signature");
   const t2 = structuredClone(m); t2.version = 4; assert.equal(verifyManifest(t2, s, K.publicKeyPem).reason, "bad_signature");
   assert.equal(verifyManifest(m, s, K2.publicKeyPem).reason, "bad_signature");
@@ -40,10 +39,10 @@ test("manifest: path traversal and bad entries are refused", () => {
   const m = mk(); m.files["public/a"] = { sha256: "zz", size: 1 }; assert.equal(verifyManifest(m, "x", K.publicKeyPem).reason, "bad_entry");
 });
 test("checkFiles: one changed byte, a missing file and a size change are all caught", () => {
-  const m = mk(), files = { "public/fix/VeloDesk-Agent.ps1": Buffer.from("agent-v1"), "public/fix/catalog.js": Buffer.from("cat") };
+  const m = mk(), files = { "public/health/Collect-VeloDesk.ps1": Buffer.from("agent-v1"), "public/health/fixes.js": Buffer.from("cat") };
   assert.equal(checkFiles(m, (p) => files[p]).ok, true);
-  assert.deepEqual(checkFiles(m, (p) => (p.endsWith("ps1") ? Buffer.from("agent-v2") : files[p])).mismatched, ["public/fix/VeloDesk-Agent.ps1"]);
-  assert.deepEqual(checkFiles(m, (p) => (p.endsWith("ps1") ? null : files[p])).missing, ["public/fix/VeloDesk-Agent.ps1"]);
+  assert.deepEqual(checkFiles(m, (p) => (p.endsWith("ps1") ? Buffer.from("agent-v2") : files[p])).mismatched, ["public/health/Collect-VeloDesk.ps1"]);
+  assert.deepEqual(checkFiles(m, (p) => (p.endsWith("ps1") ? null : files[p])).missing, ["public/health/Collect-VeloDesk.ps1"]);
 });
 
 /* ---------- seal tool: sign-THEN-hash ---------- */
@@ -57,58 +56,38 @@ test("seal: the repository's committed MANIFEST matches the committed files", ()
 });
 test("seal: Authenticode-style change AFTER sealing is detected; re-sealing after signing fixes it and bumps the version (the old flaw: hash of the unsigned file)", () => {
   const root = tmpRoot(); const a = seal({ root }); assert.equal(a.manifest.version, 1);
-  const f = path.join(root, "public/fix/VeloDesk-Agent.ps1");
+  const f = path.join(root, "public/health/Collect-VeloDesk.ps1");
   fs.appendFileSync(f, "\r\n# SIG # Begin signature block\r\n# MIIFAKE\r\n# SIG # End signature block\r\n"); // what Set-AuthenticodeSignature does to the file
-  const bad = checkSeal({ root }); assert.equal(bad.ok, false); assert.equal(bad.reason, "files_differ"); assert.deepEqual(bad.mismatched, ["public/fix/VeloDesk-Agent.ps1"]);
+  const bad = checkSeal({ root }); assert.equal(bad.ok, false); assert.equal(bad.reason, "files_differ"); assert.deepEqual(bad.mismatched, ["public/health/Collect-VeloDesk.ps1"]);
   const b = seal({ root }); assert.equal(b.manifest.version, 2); assert.equal(b.changed, true);
   assert.equal(checkSeal({ root }).ok, true);
   assert.equal(seal({ root }).manifest.version, 2, "unchanged content keeps the version (deterministic)");
   const sha = crypto.createHash("sha256").update(fs.readFileSync(f)).digest("hex");
-  assert.equal(JSON.parse(fs.readFileSync(path.join(root, MANIFEST), "utf8")).files["public/fix/VeloDesk-Agent.ps1"].sha256, sha, "the manifest holds the hash of the FINAL (signed) bytes");
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, MANIFEST), "utf8")).files["public/health/Collect-VeloDesk.ps1"].sha256, sha, "the manifest holds the hash of the FINAL (signed) bytes");
 });
 test("seal: signed manifest verifies; a tampered file, a swapped signature or a wrong public key fails", () => {
   const root = tmpRoot(); seal({ root, privateKeyPem: K.privateKeyPem }); fs.writeFileSync(path.join(root, PUBKEY), K.publicKeyPem);
   const ok = checkSeal({ root }); assert.equal(ok.ok, true); assert.equal(ok.signed, true); assert.equal(ok.fingerprint, keyFingerprint(K.publicKeyPem));
   fs.writeFileSync(path.join(root, PUBKEY), K2.publicKeyPem); assert.equal(checkSeal({ root }).reason, "bad_signature");
-  fs.writeFileSync(path.join(root, PUBKEY), K.publicKeyPem); fs.appendFileSync(path.join(root, "public/fix/catalog.js"), " "); assert.equal(checkSeal({ root }).reason, "files_differ");
+  fs.writeFileSync(path.join(root, PUBKEY), K.publicKeyPem); fs.appendFileSync(path.join(root, "public/health/fixes.js"), " "); assert.equal(checkSeal({ root }).reason, "files_differ");
   const r2 = tmpRoot(); seal({ root: r2, privateKeyPem: K.privateKeyPem }); fs.rmSync(path.join(r2, PUBKEY), { force: true }); assert.equal(checkSeal({ root: r2 }).reason, "signature_without_public_key");
   const r3 = tmpRoot(); seal({ root: r3, privateKeyPem: K.privateKeyPem }); fs.writeFileSync(path.join(r3, PUBKEY), K.publicKeyPem);
   const m = JSON.parse(fs.readFileSync(path.join(r3, MANIFEST), "utf8")); m.version = 99; fs.writeFileSync(path.join(r3, MANIFEST), JSON.stringify(m)); assert.equal(checkSeal({ root: r3 }).reason, "bad_signature");
 });
 test("seal: generated catalog has no pre-signing hash, and build-fix no longer computes one", () => {
-  assert.ok(!/agentSha/.test(fs.readFileSync("public/fix/catalog.js", "utf8")));
+  assert.ok(!/agentSha/.test(fs.readFileSync("netlify/functions/_catalog.js", "utf8")));
   assert.ok(!/agentSha/.test(fs.readFileSync("tools/build-fix.mjs", "utf8").replace(/\/\*[\s\S]*?\*\//g, "")));
-  assert.ok(!/CAT\.agentSha|CAT\[["']agentSha/.test(fs.readFileSync("public/fix/app.js", "utf8")), "UI must not read a hash from the catalog");
-  assert.ok(/VDIntegrity\.run\(\)/.test(fs.readFileSync("public/fix/app.js", "utf8")), "UI takes the hash from the sealed manifest");
 });
 test("seal: the private key cannot be generated inside the project", async () => {
   const { spawnSync } = await import("node:child_process");
   const r = spawnSync(process.execPath, ["tools/seal.mjs", "--gen-key", path.resolve("keys-test")], { encoding: "utf8" });
   assert.equal(r.status, 2); assert.ok(!fs.existsSync("keys-test"));
   const out = fs.mkdtempSync(path.join(os.tmpdir(), "vd-key-")); const g = spawnSync(process.execPath, ["tools/seal.mjs", "--gen-key", out], { encoding: "utf8" });
-  assert.equal(g.status, 0); assert.match(g.stdout, /fingerprint.*[0-9a-f]{64}/); assert.equal((fs.statSync(path.join(out, "velodesk-manifest-private.pem")).mode & 0o077), 0, "private key file is owner-only");
-});
-
-/* ---------- browser verifier (public/fix/integrity.js) run with real WebCrypto ---------- */
-function loadVerifier() {
-  const ctx = { TextEncoder, TextDecoder, atob, crypto: webcrypto, module: { exports: {} }, Uint8Array, Promise, JSON, Object, Array };
-  vm.runInNewContext(fs.readFileSync("public/fix/integrity.js", "utf8"), ctx); return ctx.module.exports;
-}
-function site(files, { man, sig, pub }) {
-  const map = { "/MANIFEST.json": JSON.stringify(man), "/MANIFEST.json.sig": sig, "/assets/VeloDesk-manifest-pub.pem": pub, ...files };
-  return async (p) => (map[p] == null ? { ok: false } : { ok: true, text: map[p], bytes: Buffer.from(map[p]) });
-}
-test("browser verifier: valid manifest + signature + matching catalog; every tampering is flagged", async () => {
-  const V = loadVerifier(); const cat = "window.VDFixCatalog={}";
-  const m = buildManifest({ files: { "public/fix/VeloDesk-Agent.ps1": Buffer.from("A"), "public/fix/catalog.js": Buffer.from(cat) }, version: 5, builtAt: "t" }), s = signManifest(m, K.privateKeyPem);
-  let r = await V.verify(site({ "/fix/catalog.js": cat }, { man: m, sig: s + "\n", pub: K.publicKeyPem }));
-  assert.equal(r.signature, "valid"); assert.equal(r.catalogOk, true); assert.equal(r.agentSha, m.files["public/fix/VeloDesk-Agent.ps1"].sha256.toUpperCase()); assert.equal(r.fingerprint, keyFingerprint(K.publicKeyPem));
-  r = await V.verify(site({ "/fix/catalog.js": cat + "x" }, { man: m, sig: s, pub: K.publicKeyPem })); assert.equal(r.catalogOk, false);
-  r = await V.verify(site({ "/fix/catalog.js": cat }, { man: m, sig: s, pub: K2.publicKeyPem })); assert.equal(r.signature, "invalid");
-  const m2 = structuredClone(m); m2.files["public/fix/VeloDesk-Agent.ps1"].sha256 = "1".repeat(64);
-  r = await V.verify(site({ "/fix/catalog.js": cat }, { man: m2, sig: s, pub: K.publicKeyPem })); assert.equal(r.signature, "invalid");
-  r = await V.verify(site({ "/fix/catalog.js": cat }, { man: m, sig: null, pub: null })); assert.equal(r.signature, "absent"); assert.equal(r.catalogOk, true);
-  r = await V.verify(async () => ({ ok: false })); assert.equal(r.error, "manifest_unavailable"); assert.equal(r.agentSha, null);
+  assert.equal(g.status, 0, g.stderr); assert.match(g.stdout, /fingerprint.*[0-9a-f]{64}/);
+  // F7: "mode 600" is meaningless on NTFS (the first real Windows run showed mode 0o66 there). On Windows the decision is the real ACL (icacls/SDDL), elsewhere the POSIX mode.
+  const key = path.join(out, "velodesk-manifest-private.pem");
+  if (process.platform === "win32") assert.equal(assertKeyUsable(key), true, "private key ACL: only the owner and SYSTEM (or admins) may hold it, and the folder is not writable by others");
+  else assert.equal((fs.statSync(key).mode & 0o077), 0, "private key file is owner-only");
 });
 
 /* ---------- signed Agent results ---------- */

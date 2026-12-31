@@ -6,13 +6,12 @@ import { createAuditChain } from "../../lib/authority/audit-chain.mjs";
 import { runWatcher, heartbeatMissing } from "../../lib/authority/watcher.mjs";
 import { createMemoryStore } from "../../lib/store/cas-store.mjs";
 import { createCompanyRegistry } from "../../lib/authority/companies.mjs";
-import { makeInstance, setEnv, blobs, adminH, ADMIN_KEY, AUTH_SECRET, SESSION_SECRET, GEMINI_SECRET } from "../helpers/coach-harness.mjs";
 const out = (id, observed) => console.log(JSON.stringify({ id, clock: "2026-12-04", observed }));
 const activate = (w, m, key = w.sk) => w.matrices.activate(signMatrix(m, key.privateKeyPem), T);
 const decide = (w, id, who, decision = "approve", o = {}) => w.authority.decide(T, id, { approverPersonId: who, decision, ...o });
 const MIN = 60_000;
 const rq_ = (w, who, fix, o = {}) => req(w, who, fix, { command: byId[fix].cmd, ...o });
-console.log(JSON.stringify({ id: "H0", observed: { sim: "in-memory CAS store + fake clock + Node crypto device", realCode: "lib/authority/*, lib/identity/device.mjs, lib/integrity/*, netlify/functions/health.js" } }));
+console.log(JSON.stringify({ id: "H0", observed: { sim: "in-memory CAS store + fake clock + Node crypto device", realCode: "lib/authority/*, lib/identity/device.mjs, lib/integrity/*" } }));
 
 // D5.1 08:00 the storage write of the chain HEAD (the index) is lost: 1 loss (tolerated lag) and 2 consecutive losses
 { const mk = (drop) => { const inner = createMemoryStore(); let headWrites = 0;
@@ -67,13 +66,7 @@ console.log(JSON.stringify({ id: "H0", observed: { sim: "in-memory CAS store + f
       const serverNow = Date.parse(a.expiresAt) + realAfterExpiryMin * MIN - 8 * MIN; x.clock.t = serverNow; const s = await spend(x, rq.approvalId, newRunId(), x.P.tech1); return s.spent === true; };
   const r = { realMinus1: await probe(-1), real0: await probe(0), real7: await probe(7), real9: await probe(9), real30: await probe(30) };
   out("D5.5", { spentAfterRealExpiry: r, lateAcceptWindowMinutes: [0, 7, 9, 30].filter((m) => r["real" + m]).length ? Math.max(...[0, 7, 9, 30].filter((m) => r["real" + m])) : 0, skewMinutes: 8 }); }
-// D5.6 11:00 /api/health: no key, wrong key (hammered), right key
-{ blobs.reset(); setEnv({ DAILY_LIMIT: "5" }); globalThis.fetch = async () => new Response(JSON.stringify({ candidates: [] }), { status: 200 }); const i = await makeInstance();
-  const none = await i.call("health", { method: "GET" }); const wrong = []; for (let n = 0; n < 40; n++) wrong.push((await i.call("health", { method: "GET", headers: adminH("x".repeat(43)) })).status);
-  const good = await i.call("health", { method: "GET", headers: adminH(ADMIN_KEY) });
-  const goodOther = await i.call("health", { method: "GET", headers: adminH(ADMIN_KEY), ip: "203.0.113.77" });
-  const leak = [ADMIN_KEY, AUTH_SECRET, SESSION_SECRET, GEMINI_SECRET].some((s) => good.text.includes(s) || goodOther.text.includes(s) || none.text.includes(s));
-  out("D5.6", { noKey: { status: none.status, keys: none.json ? Object.keys(none.json).sort() : null }, wrongKey: { first: wrong[0], last: wrong[wrong.length - 1], everLimited: wrong.includes(429), distinct: [...new Set(wrong)].sort() }, rightKeySameIpAfterHammering: { status: good.status }, rightKeyOtherIp: { status: goodOther.status, hasDetails: !!(goodOther.json && Object.keys(goodOther.json).length > 2) }, secretsInAnyBody: leak }); }
+// D5.6 (/api/health) removed with the Coach functions; the recorded result stays in campaign/logs.
 // D5.7 12:00 the watcher itself dies
 { const last = 1_800_000_000_000; const callers = []; const walk = (d) => { for (const f of fs.readdirSync(d, { withFileTypes: true })) { if (["node_modules", ".git", "tests", "campaign", "docs"].includes(f.name)) continue; const p = path.join(d, f.name); if (f.isDirectory()) walk(p); else if (/\.(m?js|ps1|py|ya?ml)$/.test(f.name) && fs.readFileSync(p, "utf8").includes("heartbeatMissing") && !p.endsWith("lib/authority/watcher.mjs")) callers.push(p); } };
   walk("."); out("D5.7", { heartbeatMissingDetectsDeadWatcher: heartbeatMissing(last, last + 27 * 3600_000), callersOutsideLibAndTests: callers.length, automaticAlarmWiredAnywhere: callers.length > 0 }); }
