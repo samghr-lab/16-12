@@ -26,6 +26,7 @@ Owner: Samer Gharbi. Repo: `samghr-lab/16-12` (public). فرع العمل: `impo
 - `/app/journey` (`lib/platform/sim-journey.mjs`): عطل → تنبيه → تذكرة → طلب → موافقة شخص آخر → تنفيذ محاكى → تحقق → إغلاق. `spooler` و`disk_cleanup`: من تنبيه، بلا أشجار. simulated.
 - نفس الصفحة، `dhcp` (الدفعة 1 من `N-4`، مسار النجاح برك): الفنّي يفتح تذكرة باسم موظف → الأشجار تختار `N-4` أو `N-DHCPSVC` → طلب → موافقة lead غير الطالب مع step-up → **تنفيذ محلي على الجهاز** (مقطوع، لا أمر عن بعد) → تحقق من العنوان ورد الـgateway → تأكيد الموظف من حسابو → إغلاق. النتيجة تتسجّل في `simoutcome/` برموز وتاريخ برك. ما فماش أمر موقّع. simulated.
 - الدفعة 2 من `N-4` (مسارات الفشل): gateway ساكت، رجوع 169.254، خدمة DHCP Client معطّلة (ما تتطلبش موافقة أصلا)، «ما يخدمش» من الموظف، موافقة مرفوضة أو منتهية، وزر الإيقاف. كل حالة: تصعيد لـ«مسؤول الشبكة» أو L2 بدليل في التذكرة وملاحظة داخلية، ونتيجة في `simoutcome/`، والتذكرة تبقى مفتوحة. انتهاء الموافقة يتسجّل عند أول محاولة بعدو (ما فماش مؤقّت). `spooler` و`disk_cleanup` ما تبدّلوش. simulated.
+- RMM وPSA (simulated، `VD_OPS=1` برك): profile للسيرفر، offline، recovery وmaintenance، checks للشبكة وأحداث typed (مصدرها synthetic)، تغيّر الـinventory، وPSA أدنى (ساعات ووقت وكشف، موش فاتورة). التفاصيل والنواقص في `docs/design/RMM-PSA-gaps.md`. الفرع `feat/rmm-monitoring-psa`: محلي 1493، منهم 1488 نجح و2 فشلو معروفين (`M5-04` و`tools/win-vm-test`) و3 skipped.
 
 ## 4. ما تغيّر في 2026-12-29
 - #31 و#32: حذف Coach وpublic/demo وpublic/fix.
