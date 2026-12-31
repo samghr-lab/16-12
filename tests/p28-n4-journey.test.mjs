@@ -81,10 +81,10 @@ test("P28-2 a stopped DHCP client takes leaf N-DHCPSVC; the outcome is stored on
   for (const secret of [deviceId, "sim-pc-01", "p-employee-77", "p-tech-22", "p-lead-11"]) assert.ok(!JSON.stringify(all).includes(secret), secret);
 });
 
-test("P28-3 fail closed: the employee says no, only success variants exist, the requester must be an employee", async () => {
+test("P28-3 fail closed: the employee says no, only listed variants exist, the requester must be an employee", async () => {
   const { journey, deviceId, tech, emp, outcomes, upToRun } = await unit();
   assert.equal((await journey.fault({ actor: tech, deviceId, repair: "dhcp", employeeId: "p-nobody" })).error, "not_employee");
-  assert.equal((await journey.fault({ actor: tech, deviceId, repair: "dhcp", employeeId: emp.personId, variant: "n4_gateway_silent" })).error, "bad_request");
+  assert.equal((await journey.fault({ actor: tech, deviceId, repair: "dhcp", employeeId: emp.personId, variant: "n4_others_affected" })).error, "bad_request");
   const ticketId = await upToRun();
   assert.equal((await journey.fault({ actor: tech, deviceId, repair: "dhcp", employeeId: emp.personId })).error, "already_open");
   assert.equal((await journey.confirm({ actor: emp, ticketId, works: false })).stage, "not_verified");
