@@ -138,7 +138,7 @@ await link("16. مراقبة: قرص ممتلئ ← تنبيه ← تذكرة", 
 
 const failed = results.filter((r) => r.ok === false).length, closed = results.filter((r) => r.ok === null).length;
 console.log("\n" + (results.length - failed - closed) + " pass, " + failed + " fail, " + closed + " closed by design. Device agent: played by Node. Repairs: " + (real.size ? "real for " + [...real].join(",") + ", the rest simulated" : "simulated") + ".");
-console.log("غير مربوط بعد: البريد والإشعارات، Jira/ServiceNow، الفوترة، Active Directory حقيقي، جلسة التحكم عن بعد، فحوص الجهاز للصوت وTeams.");
+console.log("غير مربوط بعد: البريد والإشعارات، Jira/ServiceNow، الفوترة، Active Directory حقيقي، فحوص الجهاز للصوت وTeams.");
 if (keep) {
   console.log("\nالمنصة تعمل: " + BASE + "/app/login   (runner محاكاة يعمل؛ Ctrl+C للإيقاف)");
   for (const [n, c] of [["lead", lead], ["technician", tech], ["employee", emp]]) console.log(n + ": login=" + c.login + "  access key=" + c.key + "  TOTP secret=" + c.secret);

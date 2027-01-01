@@ -33,15 +33,6 @@ async function openTicket(id, keepScroll) {
     });
     approve.disabled = !k.proposedFix; buttons.push(approve, btn("refuse", () => act(id, "approve", { approve: false }), "alt"));
   }
-  if (["ESCALATED_L2", "PENDING_APPROVAL", "IN_PROGRESS_L2"].includes(k.state)) {
-    const tv = btn("tv", async () => {
-      const res = await api("/api/desk/tickets/" + id + "/remote-session", { method: "POST", body: { purpose: "L2 support", startedAt: new Date().toISOString() } });
-      if (!res.ok || !res.data.connectUrl) return say(note, res);
-      note.replaceChildren(el("span", { textContent: t("tvlink") + ": " }), el("a", { href: res.data.connectUrl, textContent: res.data.connectUrl }));
-      location.href = res.data.connectUrl;
-    }, "alt");
-    tv.disabled = !k.teamviewerClientId; buttons.push(tv);
-  }
   if (k.state === "ESCALATED_L2") buttons.push(btn("take", async () => { const res = await act(id, "take"); if (res.ok && !v.assigneeId) await act(id, "update", { assigneeId: meId }); }, "alt"));
   if (k.state === "IN_PROGRESS_L2") buttons.push(btn("resolve", () => act(id, "resolve"), "alt"));
   if (k.state === "RESOLVED_L2") {
@@ -72,7 +63,7 @@ async function openTicket(id, keepScroll) {
     fields, el("div", {}, ...buttons), note, mfa,
     ...repairBox(v.repair), ...routesBox(v.routes), ...labBox({ ...v, id, state: k.state }, { done }), ...dialogBox(v), ...commentsBox({ ...v, id }, { staff: true, done }), ...attachmentsBox({ ...v, id }, { closed: DONE.includes(k.state), done }), ...tail,
     el("details", {}, el("summary", { textContent: t("tech_details") }),
-      ...section("L2 Handoff Bundle", k.handoff), ...section("L2 summary", k.l2Summary), ...section("Proposed fix", k.proposedFix), ...section("Diagnostics", k.diagnostics), ...section("Attempts", k.attempts), ...section("Runs", k.runs), ...section("Remote sessions", k.remoteSessions), ...section("History", k.events))].filter(Boolean)); // replaceChildren would print "null"
+      ...section("L2 Handoff Bundle", k.handoff), ...section("L2 summary", k.l2Summary), ...section("Proposed fix", k.proposedFix), ...section("Diagnostics", k.diagnostics), ...section("Attempts", k.attempts), ...section("Runs", k.runs), ...section("History", k.events))].filter(Boolean)); // replaceChildren would print "null"
   if (!keepScroll) box.scrollIntoView();
 }
 function matches(x) {

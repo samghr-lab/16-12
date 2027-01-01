@@ -72,10 +72,6 @@ function Get-VdeClockOffsetSeconds{
  foreach($l in @($out)){ if([string]$l -match ',\s*([+-]?\d+(\.\d+)?)s\s*$'){ return [Math]::Abs([double]::Parse($Matches[1],[System.Globalization.CultureInfo]::InvariantCulture)) } }
  return $null
 }
-function Get-VdeTeamViewerId{
- foreach($k in @('HKLM:\SOFTWARE\TeamViewer','HKLM:\SOFTWARE\WOW6432Node\TeamViewer')){ $v=Get-ItemProperty -LiteralPath $k -Name ClientID -ErrorAction SilentlyContinue; if($v -and ([string]$v.ClientID) -match '^\d{6,12}$'){return [string]$v.ClientID} }
- return $null
-}
 # $Options: @{ tunTrustServiceName = '<name set by the company>' }. The middleware service name is never guessed.
 function Get-VdeProbeFacts([string[]]$Ids,$Options){
  $f=@{}
@@ -99,7 +95,6 @@ function Get-VdeProbeFacts([string[]]$Ids,$Options){
     'clock_skew'{ $v=Get-VdeClockOffsetSeconds; if($null -ne $v){$f['clock_skew']=[bool]($v -gt 60); $f['clock_skew_over_policy']=[bool]($v -gt 300)} }
     'wu_service'{ $bad=$false; foreach($n in @('wuauserv','bits')){ $s=Get-Service -Name $n -ErrorAction Stop; if([string]$s.Status -match 'Pending'){$bad=$true}; if((Get-VdeServiceWord $n) -eq 'disabled'){$bad=$true} }; $f['wu_services_stuck']=$bad }
     'tuntrust_middleware'{ $n=[string]$Options.tunTrustServiceName; if($n){ $v=Get-VdeServiceWord $n; if($v){$f['tuntrust_middleware_down']=[bool]($v -ne 'running')} } }
-    'teamviewer_client_id'{ $v=Get-VdeTeamViewerId; if($v){$f['teamviewer_client_id']=$v} }
    }
   }catch{ }   # unmeasured stays unmeasured
  }
