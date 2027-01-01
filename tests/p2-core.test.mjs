@@ -1,5 +1,5 @@
 /* Package 2: CatalogCard + 200-type route index, Policy Matrix, AUTO_L1 gate (four pillars), CLOSED_TIMEOUT, Circuit Breaker cooldown, coordinator (scenario-gym injected, read-only),
-   TeamViewer/remoteSessions, run bridge to signed orders, server composition. Evidence: [simulated] in-process, memory store, fake clock. Nothing here touches Windows, the real Service Desk or production. */
+   handoff data, run bridge to signed orders, server composition. Evidence: [simulated] in-process, memory store, fake clock. Nothing here touches Windows, the real Service Desk or production. */
 import { NO_KILL_SWITCH } from "../lib/platform/kill-switch.mjs";
 import test from "node:test"; import assert from "node:assert/strict"; import fs from "node:fs"; import path from "node:path"; import http from "node:http";
 import { validateCard, isCompleteCard, loadCards } from "../lib/business/catalog-card.mjs";
@@ -9,7 +9,7 @@ import { evaluateAutoL1 } from "../lib/business/auto-gate.mjs";
 import { requirementFor, requirement, canRunFor, validatePolicy } from "../lib/business/policy.mjs";
 import { agentApproval } from "../lib/business/fix-registry.mjs";
 import { step, TRANSITIONS, STATES } from "../lib/business/l1l2.mjs";
-import { breakerState, buildHandoff, validateHandoff, decideRemediation } from "../lib/business/escalation.mjs";
+import { breakerState, validateHandoff, decideRemediation } from "../lib/business/escalation.mjs";
 import { createMemoryStore } from "../lib/store/cas-store.mjs";
 import { createNativeDesk } from "../lib/platform/native-desk.mjs"; import { createNativeTransport } from "../lib/platform/native-transport.mjs";
 import { createCoordinator } from "../lib/platform/coordinator.mjs"; import { createRunBridge } from "../lib/platform/run-bridge.mjs";
@@ -110,22 +110,13 @@ test("P2-CB1 cooldown is configurable: after a failure the device is cooling dow
   const t2 = await desk.openRaw({ description: "slow computer", asset: "PC-77" }); assert.ok((await desk.diagnose(t2.ticketId, { triage: { fixId: "dns" } })).decision.reasons.includes("cooldown_active")); clock.t += 31 * 60_000;
   const t3 = await desk.openRaw({ description: "slow computer", asset: "PC-77" }); assert.equal((await desk.diagnose(t3.ticketId, { triage: { fixId: "dns" } })).decision.action, "auto", "one failure, cooldown over, threshold (2) not reached: the automatic line may try again"); });
 
-/* ---------- decision 3(d): handoff data, TeamViewer, remoteSessions ---------- */
-test("P2-HD1 a closed gate escalates with the reasons and a handoff that carries tree / leafId / typeId / evidence and the TeamViewer client id; no command anywhere", async () => {
-  const { desk } = mk({ desk: { gateFor: () => openGate({ confirmed: {} }) } }); const o = await desk.openRaw({ description: "no internet for one pc", asset: "PC-05", deviceId: DV, teamviewerClientId: "123456789" });
+/* ---------- decision 3(d): handoff data ---------- */
+test("P2-HD1 a closed gate escalates with the reasons and a handoff that carries tree / leafId / typeId / evidence and no command anywhere", async () => {
+  const { desk } = mk({ desk: { gateFor: () => openGate({ confirmed: {} }) } }); const o = await desk.openRaw({ description: "no internet for one pc", asset: "PC-05", deviceId: DV });
   const d = await desk.diagnose(o.ticketId, { triage: { fixId: "dns", tree: "network", leafId: "N-8", typeId: 26, evidence: ["dns_manual:unreachable"] }, diagnostics: ["verify:name_resolves"] }); assert.equal(d.state, "ESCALATED_L2"); assert.deepEqual(d.decision.reasons, ["approval_required", "auto_gate_closed"]);
-  const h = (await desk.get(o.ticketId)).record.handoff; assert.deepEqual(h.leaf, { tree: "network", leafId: "N-8", typeId: 26, evidence: ["dns_manual:unreachable"] }); assert.deepEqual(h.remote, { teamviewerClientId: "123456789" }); assert.deepEqual(validateHandoff(h), []); assert.doesNotMatch(JSON.stringify(h), /"(command|script|args)"/);
-  assert.ok(validateHandoff({ ...h, leaf: { ...h.leaf, command: "x" } }).length > 0); assert.equal(buildHandoff({ reasons: ["circuit_open"], remote: { teamviewerClientId: "12 34" } }).remote.teamviewerClientId, null); });
-test("P2-TV1 teamviewerClientId is digits only; remoteSessions[] are written to the ticket AND the audit sink, only by an L2 human, never with credentials", async () => {
-  const { desk, events } = mk(); for (const bad of ["abc", "12345", "1234567890123", "12 34 56 78", "123456; calc"]) assert.equal((await desk.openRaw({ description: "pc will not boot", teamviewerClientId: bad })).error, "invalid_teamviewer_client_id", bad);
-  assert.equal((await desk.openRaw({ description: "pc will not boot", deviceId: "dv_x" })).error, "invalid_device_id");
-  const o = await desk.openRaw({ description: "pc will not boot", asset: "PC-06", teamviewerClientId: "987654321" }), none = await desk.openRaw({ description: "pc will not boot either" });
-  const ses = { personId: "p-eng", sessionRef: "tv-001", purpose: "check the spooler", startedAt: "2026-12-12T09:05:00Z", endedAt: "2026-12-12T09:20:00Z", password: "secret" };
-  for (const a of ["employee", "system", "ai"]) assert.equal((await desk.recordRemoteSession(o.ticketId, { actor: a, ...ses })).error, "human_required");
-  assert.equal((await desk.recordRemoteSession(none.ticketId, { actor: "l2_engineer", ...ses })).error, "no_teamviewer_client_id"); assert.equal((await desk.recordRemoteSession(o.ticketId, { actor: "l2_engineer", ...ses, startedAt: "nope" })).error, "invalid_session");
-  assert.equal((await desk.recordRemoteSession(o.ticketId, { actor: "l2_engineer", ...ses })).remoteSessions, 1); const rs = (await desk.get(o.ticketId)).record.remoteSessions; assert.equal(rs[0].clientId, "987654321"); assert.equal(rs[0].by, "p-eng");
-  assert.doesNotMatch(JSON.stringify([rs, events]), /secret|password/); assert.equal(events.filter((e) => e.type === "remote_session").length, 1); assert.equal(events[0].clientId, "987654321"); });
-
+  const h = (await desk.get(o.ticketId)).record.handoff; assert.deepEqual(h.leaf, { tree: "network", leafId: "N-8", typeId: 26, evidence: ["dns_manual:unreachable"] }); assert.deepEqual(validateHandoff(h), []); assert.doesNotMatch(JSON.stringify(h), /"(command|script|args)"/);
+  assert.ok(validateHandoff({ ...h, leaf: { ...h.leaf, command: "x" } }).length > 0);
+  assert.equal((await desk.openRaw({ description: "pc will not boot", deviceId: "dv_x" })).error, "invalid_device_id"); });
 /* ---------- coordinator over the REAL scenario-gym (injected, read-only) ---------- */
 test("P2-CO1 coordinator: TREES + engine.decide + VERIFY (injected) -> plan bound to card, matrix and floor; guide and escalate leaves never become fixes; the desk escalates with the leaf evidence", async () => {
   const facts = FIXTURES["NET-02"][2], leafToType = { "network:N-8": 26 };
@@ -183,7 +174,7 @@ test("P2-SV1 composed server: auth, device and desk surfaces on one listener; de
     const c = await w("emp", "/api/desk/tickets", { description: "printer jam again", asset: "PC-01", actor: "it_approver" }); assert.equal(c.status, 201); const id = c.json.ticketId;
     assert.equal((await w("emp", `/api/desk/tickets/${id}/take`, {})).status, 403, "an employee session is the employee actor whatever the body says"); await w("lead", `/api/desk/tickets/${id}/escalate`, { reasons: ["needs_triage"] }); const tk = await w("eng", `/api/desk/tickets/${id}/take`, {}); assert.equal(tk.status, 200, JSON.stringify(tk.json)); assert.equal(tk.json.state ?? tk.json.record?.state, "IN_PROGRESS_L2");
     assert.equal((await w("emp", `/api/desk/tickets/${id}/run`, { fixId: "dns" })).status, 403); assert.equal((await w("eng", `/api/desk/tickets/${id}/run`, { fixId: "dns" })).status, 501, "no bridge configured -> not_configured");
-    assert.equal((await w("eng", `/api/desk/tickets/${id}/decide`, { approve: true })).status, 403); assert.equal((await w("lead", `/api/desk/tickets/${id}/remote-session`, { personId: "x", startedAt: "2026-12-12T09:00:00Z" })).status, 409, "no TeamViewer id on this ticket");
+    assert.equal((await w("eng", `/api/desk/tickets/${id}/decide`, { approve: true })).status, 403); assert.equal((await w("lead", `/api/desk/tickets/${id}/remote-session`, { personId: "x", startedAt: "2026-12-12T09:00:00Z" })).status, 404, "there is no remote-session route");
   } finally { await srv.close(); } });
 test("P2-SV2 HOST/PORT come from the environment, default loopback:8787; a non-loopback HOST needs TLS; invalid values are refused", () => {
   assert.deepEqual(serverConfigFromEnv({}), { host: "127.0.0.1", port: 8787 }); assert.deepEqual(serverConfigFromEnv({ HOST: "::1", PORT: "0" }), { host: "::1", port: 0 }); assert.deepEqual(serverConfigFromEnv({ HOST: "0.0.0.0", PORT: "9000" }), { host: "0.0.0.0", port: 9000 });

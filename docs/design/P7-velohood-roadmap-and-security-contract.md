@@ -31,7 +31,7 @@ The vision has 7 blocks and 6 extra modules. That is a team-sized product. It is
 | D | Monitoring time series (CPU, RAM, disk, services, DNS) and threshold alerts; prediction only after the data gate | S11 tests | none |
 | E | Other ticket sources (manager, e-mail, API), SLA, auto-assign, escalation, recurring-problem report | [simulated] | e-mail channel choice |
 | F | On-prem AD connector (outbound, read-only first) | [lab] only | Windows Server lab |
-| G | Deprovisioning, patch management, remote sessions, security monitoring, reports | each behind S4-S6 | per item |
+| G | Deprovisioning, patch management, security monitoring, reports | each behind S4-S6 | per item |
 
 ## 4. Windows 7 specifics (what must be true; all unverified on the test PC)
 - Windows 7 SP1 and PowerShell 2.0 have **no** `ConvertFrom-Json`, `Invoke-RestMethod`, `Get-CimInstance`, `Test-NetConnection`, `Get-NetAdapter`; the agent uses `System.Net.WebRequest`, WMI (`Get-WmiObject`) and a small JSON writer/parser on `System.Web.Script.Serialization` (.NET 3.5).
