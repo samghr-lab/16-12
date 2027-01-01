@@ -37,6 +37,14 @@ lead متاع شركة حريفة ما ينجمش يبدّل ساعاتو. ال�
 
 `onsite`، `phone`، `ticket_work`، `admin`. هي وصف للخدمة المسجّلة برك، ولا وحدة تفتح اتصال بجهاز.
 - `POST /api/ops/tick` ولّى يعمل sweep للـoffline وللإشارات المعلّقة
+- `GET /api/ops/scheduler` (staff): حالة الـsweep التلقائي متاع الشركة
+
+### الـScheduler (R-1)
+
+- يخدم وحدو كي `VD_OPS=1`، كل 60 ثانية. `VD_SCHEDULER_MS` يبدّل المدة، و`VD_SCHEDULER=off` يوقّفو.
+- لكل شركة lease وstate داخل نطاقها، وback-off عند الفشل، وtimeout، وaudit قبل وبعد كل run فيه خدمة. الـrun الفارغ يسجّل heartbeat برك.
+- الفشل يبان في `lastOk` و`consecutiveFailures` و`stalled` وفي الـaudit. ما فما حتى تنبيه خارجي.
+- حدود: الشركات تتعالج وحدة وحدة؛ تعدّد السيرفرات ما تجرّبش إلا بمثيلين على memory store.
 
 ## 2. Simulated
 
@@ -56,7 +64,8 @@ lead متاع شركة حريفة ما ينجمش يبدّل ساعاتو. ال�
 
 | المهمة | الوحدة | النقص | شرط القبول |
 |---|---|---|---|
-| R-1 | Monitoring | الـsweep يخدم كان بـ`tick` يدوي؛ ما فما scheduler | تذكرة offline تتفتح بلا تدخّل، باختبار ساعة وهمية |
+| R-1 ✅ (simulated) | Monitoring | scheduler | P33-1..9 |
+| R-9 | Monitoring | لا تنبيه خارجي كي الـscheduler يفشل ولا يوقف | يوصل للـhealth sinks باختبار |
 | R-2 | UI | ما فما شاشة للمراقبة ولا للـPSA | شاشة بـ3 لغات تعرض profiles والشبكة والتغييرات وتسجّل الوقت |
 | R-3 | Services | الـagent يقرا 4 خدمات برك | القائمة تجي من profile موقّع ومحدود؛ اختبار Windows أصلي |
 | R-4 | Events | الـagent ما يقراش Event Log | أنواع typed فقط، بلا نص؛ route مصادق؛ اختبار Windows أصلي |

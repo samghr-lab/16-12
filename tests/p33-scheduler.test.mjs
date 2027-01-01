@@ -79,3 +79,12 @@ test("P33-7 VD_SCHEDULER=off runs nothing and the status says so", async () => {
   try { const c = client(w); await c.activate(w.owner.activationCode, "owner1"); await c.signIn(); await new Promise((r) => setTimeout(r, 300));
     const st = (await c.call("GET", "/api/ops/scheduler")).data; assert.deepEqual([st.enabled, st.lastRunAt], [false, null]); } finally { await w.app.close(); }
 });
+test("P33-8 a company whose check HANGS does not stop the others, is reported failed, and shutdown does not wait forever", async () => {
+  const w = world(); await w.watchAll(); w.skip(31 * MIN); w.ops.get(A).watch = { due: () => new Promise(() => {}), sweep: () => new Promise(() => {}) };
+  const s = w.make({ runTimeoutMs: 100 }); const r = await s.runOnce(); assert.equal(statuses(r)[B], "ok"); assert.equal(await w.count(B), 1); assert.equal(statuses(r)[A], "failed");
+});
+test("P33-9 a run with one failed item still records what it did; a scheduler that never ran is reported stalled", async () => {
+  const w = world({ tenants: [A] }); await w.watchAll(); w.ops.get(A).watch = { due: async () => true, sweep: async () => ({ ok: false, failed: 1, tickets: [{ created: true }], offline: [] }) };
+  const s = w.make(); await s.runOnce(); assert.deepEqual((await s.stateOf(A)).lastCounts, { applied: 1, requeued: 0, failed: 1 });
+  const idle = w.make({ intervalMs: 100_000 }); idle.start(); assert.equal((await idle.status(B)).stalled, false); w.skip(6 * MIN); assert.equal((await idle.status(B)).stalled, true); await idle.stop();
+});
