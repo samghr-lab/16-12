@@ -1,6 +1,6 @@
 /* PR #46 review: (1) a crash anywhere around ticket creation never duplicates a ticket or loses a one-time signal; (2) only the platform owner or a delegate of the owner's own staff sets contract hours, audited;
    (3) no time kind reads as remote access. [SIMULATED] */
-import test from "node:test"; import assert from "node:assert/strict";
+import test from "node:test"; import assert from "node:assert/strict"; import crypto from "node:crypto"; import { boot, client } from "./helpers/app-harness.mjs";
 import { createMemoryStore } from "../lib/store/cas-store.mjs";
 import { createNativeDesk } from "../lib/platform/native-desk.mjs";
 import { createAlertTickets } from "../lib/platform/mon-alert-tickets.mjs";
@@ -99,4 +99,35 @@ test("P32-9 no time kind reads as remote access or control", async () => {
   const store = createMemoryStore(), desk = createNativeDesk({ store, tenantId: T, classify: () => ({ allowed: false }) }), id = (await desk.openRaw({ description: "printer is broken" })).ticketId;
   const psa = createPsa({ store, tenantId: T, desk, auditStrict: async () => {} });
   assert.equal((await psa.logTime({ actor: { personId: "t", role: "technician" }, ticketId: id, minutes: 5, kind: "remote", billable: true })).error, "bad_request");
+});
+test("P32-10 (security, HTTP) a client cannot pre-claim a monitoring ticket's key or pose as the monitoring channel", async () => {
+  const w = await boot({ VD_OPS: "1" });
+  try {
+    const lead = client(w); await lead.activate(w.owner.activationCode, "owner1"); await lead.signIn(); await lead.stepUp();
+    const made = await lead.call("POST", "/api/onboarding", { step: "employee", displayName: "Emp One", role: "employee", login: "emp1" }); assert.equal(made.status, 201, made.text);
+    const emp = client(w); await emp.activate(made.data.activationCode, "emp1"); await emp.signIn();
+    const idempotencyKey = crypto.createHash("sha256").update(JSON.stringify([D, "disk_used_pct", "after:0"])).digest("hex");
+    const r = await emp.call("POST", "/api/desk/tickets", { description: "printer is slow", idempotencyKey, channel: "Monitoring alert" }); assert.equal(r.status, 201, r.text);
+    const desk = w.app.services.repairs.deskFor("velodesk-owner"); assert.notEqual((await desk.get(r.data.ticketId)).record.channel, "Monitoring alert");
+    const alerts = createAlertTickets({ store: w.app.services.store, tenantId: "velodesk-owner", desk });
+    const t = (await alerts.open({ deviceId: D, source: "agent", alerts: [DISK] })).tickets[0]; assert.equal(t.created, true); assert.notEqual(t.ticketId, r.data.ticketId);
+    assert.notEqual((await desk.get(r.data.ticketId)).record.impact, "high");
+  } finally { await w.app.close(); }
+});
+test("P32-11 refusals are audited without crashing on hostile values and without flooding the chain", async () => {
+  const w = authority(); const hostile = { toString: 1, valueOf: 1 };
+  await w.a.denied(LEAD, hostile); assert.equal(w.audit.length, 1); assert.equal(w.audit[0].targetTenantId, "");
+  for (let i = 0; i < 20; i++) await w.a.denied(LEAD, T); assert.equal(w.audit.length, 1, "one entry per person per minute");
+});
+test("P32-12 odd input: a non-string target rejects the batch; a late event with an older time still opens a ticket; one broken pending item does not stop the sweep; the change log stays small", async () => {
+  const w = mk(createMemoryStore()), gw = { target: "gw", kind: "gateway", up: false };
+  assert.equal((await w.signals.reportChecks({ source: "synthetic", checks: [gw, { ...gw, target: 123 }] })).error, "bad_request"); assert.equal((await w.signals.networkState()).length, 0);
+  const send = (at) => w.signals.reportEvents({ source: "synthetic", deviceId: D, events: [{ type: "disk_error", at }] });
+  await send(w.now()); const [t] = await w.desk.list(); await w.desk.escalate(t.id, ["sla_breach"]); await w.desk.takeL2(t.id); await w.desk.resolveL2(t.id); assert.equal((await w.desk.close(t.id)).ok, true);
+  await send(w.now() - 60_000); assert.equal((await w.desk.list()).length, 2);
+  await w.store.putIfNew("t/" + T + "/mon/pending/broken/hw_x", { deviceId: D, source: "agent", alert: null });
+  await w.watch.setProfile({ actor: { personId: "l", role: "lead" }, deviceId: D, role: "server" }); w.skip(31 * 60_000); const s = await w.watch.sweep(); assert.deepEqual([s.offline, s.ok], [[D], true]);
+  const hw = createHardwareInventory({ store: w.store, now: w.now }), soft = (p) => ({ serial: "A", software: Array.from({ length: 300 }, (_, i) => ({ name: p + i })) });
+  await hw.ingest({ tenantId: T, deviceId: D, facts: soft("a") }); await hw.ingest({ tenantId: T, deviceId: D, facts: soft("b") }); const [e] = await hw.changes(T, D);
+  assert.ok(e.software.added.length <= 50 && e.software.removed.length <= 50); assert.deepEqual(e.software.total, { added: 300, removed: 300, updated: 0 });
 });
