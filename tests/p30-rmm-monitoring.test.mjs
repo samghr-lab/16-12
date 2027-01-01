@@ -109,7 +109,7 @@ test("P30-12 inventory changes: hardware and software differences are recorded; 
   assert.equal((await send(base)).changes, undefined);
   assert.equal((await send({ serial: "SN-1" })).changes, undefined);
   const r = await send({ ...base, ram_mb: 8192, software: [{ name: "Alpha", version: "2" }, { name: "Gamma" }] });
-  assert.deepEqual(r.changes, [{ field: "ram_mb", from: 16384, to: 8192 }]); assert.deepEqual(r.software, { added: ["Gamma"], removed: ["Beta"], updated: ["Alpha"] });
+  assert.deepEqual(r.changes, [{ field: "ram_mb", from: 16384, to: 8192 }]); assert.deepEqual(r.software, { added: ["Gamma"], removed: ["Beta"], updated: ["Alpha"], total: { added: 1, removed: 1, updated: 1 } });
   const log = await hw.changes(T, D1); assert.equal(log.length, 1); assert.equal((await hw.changes("other-co", D1)).length, 0);
 });
 test("P30-13 device routes: a healthy reading still reaches the hook (so recovery is seen); an inventory change reaches its hook; hook failures never fail the device", async () => {
