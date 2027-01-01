@@ -36,8 +36,8 @@ test("P2-CT1 a card needs all 7 fields + proofLevel + ownerSignature; unknown ke
     { verificationMethod: { kind: "functional_test", description: "command executed" } }, { verificationMethod: { kind: "vibes", description: "ok" } }]) assert.ok(validateCard(card(bad)).length > 0, JSON.stringify(bad));
   assert.ok(validateCard(card({ command: "ipconfig /flushdns" })).includes("forbidden_key:command")); assert.ok(validateCard(card({ extra: 1 })).includes("unknown_key:extra")); for (const x of [null, "x", [], 5]) assert.ok(validateCard(x).length > 0);
   const { cards, rejected } = loadCards({ dns: card(), bad: card({ fixId: "bad", proofLevel: "x" }), audio: card({ fixId: "dns" }) }); assert.deepEqual(Object.keys(cards), ["dns"]); assert.ok(rejected.bad && rejected.audio); });
-test("P2-PI1 the index holds the 200 types (48 AUTO / 67 APPROVAL / 52 GUIDED / 33 ESCALATE) and the platform floor never lets a sensitive, [shared] or [server] type, or one without a complete card, reach AUTO", () => {
-  assert.equal(POOL.length, 200); assert.deepEqual(POOL.map((t) => t.n), Array.from({ length: 200 }, (_, i) => i + 1)); assert.deepEqual(countsByPath(), { AUTO: 48, APPROVAL: 67, GUIDED: 52, ESCALATE: 33 });
+test("P2-PI1 the index holds the 200 types (48 AUTO / 66 APPROVAL / 52 GUIDED / 34 ESCALATE; type 111 RDP is not offered) and the platform floor never lets a sensitive, [shared] or [server] type, or one without a complete card, reach AUTO", () => {
+  assert.equal(POOL.length, 200); assert.deepEqual(POOL.map((t) => t.n), Array.from({ length: 200 }, (_, i) => i + 1)); assert.deepEqual(countsByPath(), { AUTO: 48, APPROVAL: 66, GUIDED: 52, ESCALATE: 34 });
   const auto = POOL.find((t) => t.path === "AUTO"), none = platformFloor({ indexPath: auto.path });
   assert.deepEqual([none.route, none.reasons], ["APPROVAL", ["no_card"]]); assert.equal(platformFloor({ indexPath: "AUTO", card: card({ proofLevel: "bogus" }) }).route, "APPROVAL");
   assert.equal(platformFloor({ indexPath: "AUTO", card: card() }).route, "AUTO");

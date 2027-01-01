@@ -4,11 +4,11 @@ import test from "node:test"; import assert from "node:assert/strict"; import fs
 import { boot, client } from "./helpers/app-harness.mjs";
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const walk = (d) => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? (e.name === "node_modules" ? [] : walk(path.join(d, e.name))) : [path.join(d, e.name)]));
-const BANNED = /teamviewer|anydesk|rustdesk|quickassist|quick assist|\bmstsc\b|\bvnc:|rdp:\/\/|Enter-PSSession|New-PSSession|rs-session|createRemoteSessions|recordRemoteSession|remote-session|remoteSessions|ops\/remote|remote\/(request|approve|consent|start)/i;
+const BANNED = /teamviewer|anydesk|rustdesk|quickassist|quick assist|\bmstsc\b|\bvnc:|rdp:\/\/|Enter-PSSession|New-PSSession|Invoke-Command|-VMName\b|Copy-VMFile|Enable-PSRemoting|\bWinRM\b|WSMan|PowerShell Direct|rs-session|createRemoteSessions|recordRemoteSession|remote-session|remoteSessions|ops\/remote|remote\/(request|approve|consent|start)/i;
 
 test("P34-1 no code, agent, page or tool carries a remote access path", () => {
   const hits = [];
-  for (const d of ["lib", "agent", "public/app", "tools"]) for (const f of walk(path.join(ROOT, d))) { if (f.endsWith("Test-LabStaticSafety.ps1")) continue; /* a guard: this file lists the commands it BANS */ const text = fs.readFileSync(f, "utf8"); text.split("\n").forEach((line, i) => { if (BANNED.test(line)) hits.push(path.relative(ROOT, f) + ":" + (i + 1)); }); }
+  for (const d of ["lib", "agent", "public/app", "tools"]) for (const f of walk(path.join(ROOT, d))) { const text = fs.readFileSync(f, "utf8"); text.split("\n").forEach((line, i) => { if (BANNED.test(line)) hits.push(path.relative(ROOT, f) + ":" + (i + 1)); }); }
   assert.deepEqual(hits, []);
 });
 test("P34-2 on the running server the routes do not exist and a client cannot store a remote-tool id", async () => {
