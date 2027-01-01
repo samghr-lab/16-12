@@ -65,3 +65,6 @@ Owner: Samer Gharbi. Repo: `samghr-lab/16-12` (public). فرع العمل: `impo
 | `retention.mjs` غير مستدعى؛ لا checkbox موافقة في signup | مع المحامي |
 | روابط ميتة لـ`/coach` و`/fix` و`/demo` في الموقع القديم | تنظيف لاحق |
 | على المالك | جهاز Windows 10/11 بـOffice وطابعة، hosting، ntfy topic، مراجعة قانونية (INPDP، 09-08)، code-signing cert، شركة pilot، branch protection |
+
+## 2027-01-01 — no remote access
+Owner decision: VeloHood has no remote access, remote assistance or remote control, and nothing replaces it. Removed: remote-session module and routes, TeamViewer id probe/field/button/link. Guard: `tests/p34-no-remote-access.test.mjs`. Old audit entries of type `remote_session` stay visible. Older design reports that mention remote sessions are history.

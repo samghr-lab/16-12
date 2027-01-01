@@ -1,4 +1,4 @@
-/* Package 4: composition root over a REAL http server (loopback, file store in a temp dir, encrypted), first-run bootstrap, TOTP, MFA step-up, onboarding, policy floor, bot -> L2 -> approval/TeamViewer, pages.
+/* Package 4: composition root over a REAL http server (loopback, file store in a temp dir, encrypted), first-run bootstrap, TOTP, MFA step-up, onboarding, policy floor, bot -> L2 -> approval, pages.
    Evidence: [simulated] one process, fake clock, no AI provider, no device agent, no Windows. */
 import test from "node:test"; import assert from "node:assert/strict"; import fs from "node:fs"; import os from "node:os"; import path from "node:path"; import crypto from "node:crypto"; import { execFileSync } from "node:child_process";
 import { buildApp, bootstrapOwner, openStores, PAGES } from "../lib/platform/app.mjs";
@@ -59,7 +59,7 @@ test("P4-B1 bootstrap creates exactly one owner; a second run and a start withou
   await assert.rejects(() => buildApp({ ...injected, env: { ...env, VD_ENV: "production" }, dataDir: dir }), /TLS/);
 });
 
-test("P4-F1 full flow over HTTP: owner -> company -> people -> device -> AI settings with MFA -> policy floor -> bot -> L2 -> approval -> TeamViewer", async () => {
+test("P4-F1 full flow over HTTP: owner -> company -> people -> device -> AI settings with MFA -> policy floor -> bot -> L2 -> approval", async () => {
   const w = await boot(); const T = "acme-co";
   try {
     const sim = await (await fetch(w.base + "/api/app/status")).json(); assert.equal(sim.simulation, true); assert.equal(sim.user, null);
@@ -113,11 +113,6 @@ test("P4-F1 full flow over HTTP: owner -> company -> people -> device -> AI sett
     const rec = (await lead.call("GET", "/api/desk/tickets/" + esc.id)).data.record; assert.ok(rec.handoff, "L2 Handoff Bundle is present");
     const ap = await lead.call("POST", "/api/desk/tickets/" + esc.id + "/approve", { approve: true });
     assert.equal(ap.status === 200 && ap.data.run?.queued, false, "no real fix is approvable while ownerConfirmed is false: nothing is queued"); assert.equal(ap.data.error, "no_approvable_fix");
-    assert.equal((await lead.call("POST", "/api/desk/tickets/" + esc.id + "/remote-session", { startedAt: new Date().toISOString() })).data.error, "no_teamviewer_client_id");
-    assert.equal((await w.app.services.repairs.deskFor(T).noteClientId(esc.id, "123456789")).ok, true);
-    const rs = await lead.call("POST", "/api/desk/tickets/" + esc.id + "/remote-session", { purpose: "L2 support", startedAt: new Date().toISOString() });
-    assert.equal(rs.data.connectUrl, "teamviewer10://control?device=123456789");
-    assert.equal((await lead.call("GET", "/api/desk/tickets/" + esc.id)).data.record.remoteSessions.length, 1, "the session is recorded");
     const mine = (await emp.call("GET", "/api/desk/tickets")).data.tickets; assert.ok(mine.length >= 1 && mine.every((x) => list.some((y) => y.id === x.id)));
   } finally { await w.app.close(); }
 });
