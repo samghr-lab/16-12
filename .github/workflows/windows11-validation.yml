@@ -5,8 +5,8 @@ name: windows11-validation
 on:
   workflow_dispatch:
   push:
-    branches: [ci/windows-first-run]
-    paths: ["agent/endpoint/**", "lib/fix/result-v4.mjs", ".github/workflows/windows11-validation.yml", "lib/integrity/**", "tools/**"]
+    branches: [ci/windows-first-run, fix/e2e-hardening]
+    paths: ["agent/endpoint/**", "agent/device/**", "lib/fix/result-v4.mjs", ".github/workflows/windows11-validation.yml", "lib/integrity/**", "tools/**"]
 permissions:
   contents: read
 jobs:
@@ -93,3 +93,38 @@ jobs:
         run: |
           .\agent\endpoint\tests\win11\Run-Win11Validation.ps1 -Only sysprot -OutDir "$env:RUNNER_TEMP\w11"
           .\agent\endpoint\tests\win11\Run-Win11Validation.ps1 -Only sfc -OutDir "$env:RUNNER_TEMP\w11"
+  real-agent:   # the same real-agent run as velohood-windows.yml, on the Windows 11 client runner. File store: this image has no PostgreSQL.
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --ignore-scripts
+        shell: powershell
+      - name: Throw-away HTTPS certificate, trusted by this runner only
+        shell: bash
+        run: |
+          d="$(cygpath -m "$RUNNER_TEMP")"
+          MSYS_NO_PATHCONV=1 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout "$d/vd-key.pem" -out "$d/vd-cert.pem" -subj "/CN=127.0.0.1" -addext "subjectAltName=IP:127.0.0.1"
+          certutil -addstore -f Root "$d/vd-cert.pem"
+          echo "VD_TLS_CERT=$d/vd-cert.pem" >> "$GITHUB_ENV"
+          echo "VD_TLS_KEY=$d/vd-key.pem" >> "$GITHUB_ENV"
+          echo "NODE_EXTRA_CA_CERTS=$d/vd-cert.pem" >> "$GITHUB_ENV"
+      - name: Real agent, real service fault, real ticket
+        shell: pwsh
+        env:
+          E2E_STORE: file
+          E2E_OUT: e2e-windows.json
+        run: node tools/validate/windows-agent-e2e.mjs
+      - uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        if: always()
+        with:
+          name: real-agent-windows-11-arm
+          path: e2e-windows.json
+          retention-days: 14
