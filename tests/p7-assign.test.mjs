@@ -27,6 +27,6 @@ test("P7-A5 fail closed: audit down -> no assignment stored; nobody eligible is 
   const w = mk([P("tech-a")]); const id = await open(w); w.setDown(true); assert.equal((await w.a.assign(id)).error, "unavailable"); assert.equal(await w.a.get(id), null);
   w.setDown(false); const w2 = mk([P("tech-a", { active: false })]); const id2 = await open(w2); const r = await w2.a.assign(id2); assert.equal(r.assignee, null); assert.equal(r.unassigned, true);
 });
-test("P7-A6 unknown ticket refused; assign does not change the ticket record", async () => {
-  const w = mk([P("tech-a")]); assert.equal((await w.a.assign(999)).error, "not_found"); const id = await open(w); const before = JSON.stringify((await w.desk.get(id)).record); await w.a.assign(id); assert.equal(JSON.stringify((await w.desk.get(id)).record), before);
+test("P7-A6 unknown ticket refused; assign changes nothing on the ticket except who it is assigned to", async () => {
+  const w = mk([P("tech-a")]); assert.equal((await w.a.assign(999)).error, "not_found"); const id = await open(w); const rest = (r) => { const { assigneeId, updatedAt, ...x } = r; return JSON.stringify(x); }; const before = rest((await w.desk.get(id)).record); await w.a.assign(id); const after = (await w.desk.get(id)).record; assert.equal(rest(after), before); assert.equal(after.assigneeId, "tech-a");
 });

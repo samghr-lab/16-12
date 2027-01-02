@@ -7,7 +7,7 @@ Method (proposed, owner to confirm): likelihood 1-3 x impact 1-3 = score; score 
 | R1 | Cross-tenant data access | 2 | 3 | 6 | `scopedStore`, tenant taken from session, never from body; tenant-isolation tests | no pen test; real deployment unverified |
 | R2 | Stolen session / weak login | 2 | 3 | 6 | `__Host-` cookie, CSRF + same-Origin on writes, TOTP module, rate limit | TOTP enforcement policy for staff not decided; no real OIDC test (T3) |
 | R3 | Compromised device identity / forged agent results | 2 | 3 | 6 | device-signature auth, signed results, `dv_` ids | key storage on real hardware unverified; revocation drill not done |
-| R4 | Over-privileged automation (patch, remote, offboard) | 2 | 3 | 6 | strict audit-before-action, approver != requester, 24 h approval expiry, no command channel in remote sessions | executors are simulations; real behaviour unknown |
+| R4 | Over-privileged automation (patch, offboard) | 2 | 3 | 6 | strict audit-before-action, approver != requester, 24 h approval expiry, no remote access or remote control feature exists | executors are simulations; real behaviour unknown |
 | R5 | Audit log loss or tampering | 1 | 3 | 3 | hash-chained audit, audit down = no action | no off-host copy or retention rule |
 | R6 | Secrets in Git / CI | 2 | 3 | 6 | secret-scan test, SHA-pinned Actions, `contents: read` | no secret scanning at push level; key management process not written |
 | R7 | Vulnerable dependencies / supply chain | 2 | 2 | 4 | pinned Actions, seal/manifest for tracked files | no dependency vulnerability process; unverified |

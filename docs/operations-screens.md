@@ -32,7 +32,7 @@ A tick box makes the repair fail, to show that the ticket stays open and a new a
 
 The ordinary desk buttons still let a person resolve or close any ticket by hand, including these. Closing by hand needs a reason and is recorded as manual, not verified; the journey then shows the ticket as finished by hand.
 
-Every approval (journey, patch, remote session, desk `approve`/`decide`) a lab run and a policy change need an MFA step-up younger than 5 minutes. Rejecting does not.
+Every approval (journey, patch, desk `approve`/`decide`) a lab run and a policy change need an MFA step-up younger than 5 minutes. Rejecting does not.
 
 `VD_LAB_REPAIR=1` is refused under the same `HOST`, `VD_ENV` and `VD_ORIGIN` rules as `VD_OPS=1`.
 
@@ -44,4 +44,4 @@ The planner cannot approve. Add a technician on the onboarding page, let them pl
 - Patches KB9000001 to KB9000003 do not exist. The executor is a simulator, and its state is lost when the server restarts.
 - A reading older than 30 minutes shows as stale; press the button again.
 - Alert tickets take their priority from the alert: critical is P1, warning is P3, and a warning that turns critical is raised. Security findings: critical P1, high P2, medium P3.
-- No screen yet for remote assistance, intake quarantine, forecasts detail or identity sync.
+- No screen yet for intake quarantine, forecasts detail or identity sync.

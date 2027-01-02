@@ -177,8 +177,8 @@ async function botStack({ classify, gateFor, matrix = autoMatrix, adapter = null
 }
 test("P3b-BT1 real registry: probe proves dns, yet the fix is not owner-confirmed, so the ticket goes to L2 and nothing is queued", async () => {
   const s = await botStack(), a = await s.say({ text: "dns sites do not open since morning" }); assert.equal(a.phase, "probing", JSON.stringify(a));
-  const { request } = await s.answerProbe({ ip_ok_name_fail: true, ip_apipa: false, teamviewer_client_id: "123456789" }); assert.ok(request.probes.includes("teamviewer_client_id"));
-  const rec = (await s.desk.get(a.ticketId)).record; assert.equal(rec.state, "ESCALATED_L2"); assert.equal(rec.teamviewerClientId, "123456789"); assert.ok(rec.handoff.escalationReasons.includes("fix_not_owner_confirmed")); assert.ok(rec.l2Summary === undefined || rec.l2Summary.source === "rules");
+  const { request } = await s.answerProbe({ ip_ok_name_fail: true, ip_apipa: false }); assert.ok(!request.probes.includes("teamviewer_client_id"), "no remote-tool id is ever probed");
+  const rec = (await s.desk.get(a.ticketId)).record; assert.equal(rec.state, "ESCALATED_L2"); assert.ok(rec.handoff.escalationReasons.includes("fix_not_owner_confirmed")); assert.ok(rec.l2Summary === undefined || rec.l2Summary.source === "rules");
   assert.equal((await s.x.w.store.list("t/" + T + "/ordq/")).length, 0);
 });
 test("P3b-BT2 AI-routed: unproven stays non-automatic; proven by the device's own reading it follows the card and the policy (TEST-ONLY classifier) and only the employee closes it", async () => {
@@ -230,7 +230,7 @@ test("P3b-BT7 every GUIDED action atom has Arabic text and every non-probe obser
   for (const v of [...Object.values(GUIDE_TEXT), ...Object.values(QUESTION_TEXT)]) assert.ok(!/https?:|ipconfig|netsh|أرسل (?:كلمة|رمز)/i.test(v), v);
 });
 
-/* ---------- desk approval, remote session, visibility ---------- */
+/* ---------- desk approval, visibility ---------- */
 async function deskStack({ real = false } = {}) {
   const x = await base(), desk = createNativeDesk({ store: x.w.store, tenantId: T, now: x.w.now, ...(real ? {} : { classify: cleared }) });
   const deskFor = () => desk, bridge = createRunBridge({ orders: x.orders, deskFor, now: x.w.now });
@@ -254,9 +254,8 @@ test("P3b-AP2 deny clears the proposal; with the real registry there is nothing 
   const s = await deskStack(), id = await s.ticket(), r = await s.call(s.lead, `/${id}/approve`, { approve: false }); assert.equal(r.state, "ESCALATED_L2"); assert.equal((await s.desk.get(id)).record.proposedFix, null);
   const real = await deskStack({ real: true }), rid = await real.ticket(); assert.equal((await real.call(real.lead, `/${rid}/approve`, { approve: true })).error, "no_approvable_fix");
 });
-test("P3b-AP3 remote session returns a TeamViewer link with digits only; an employee sees only their own tickets and cannot open one for someone else", async () => {
-  const s = await deskStack(), id = await s.ticket({ teamviewerClientId: "987654321" });
-  const r = await s.call(s.tech, `/${id}/remote-session`, { startedAt: "2026-12-14T10:00:00Z", purpose: "look" }); assert.equal(r.connectUrl, "teamviewer10://control?device=987654321");
+test("P3b-AP3 an employee sees only their own tickets, cannot open one for someone else and cannot run desk actions", async () => {
+  const s = await deskStack(), id = await s.ticket();
   const foreign = await s.ticket({ requester: { personId: s.x.w.P.tech1 }, openedBy: s.x.w.P.tech1 });
   assert.equal((await s.call(s.emp, `/${foreign}`, null, "GET")).status, 404); assert.equal((await s.call(s.emp, `/${foreign}/reject`, {})).status, 404);
   assert.deepEqual((await s.call(s.emp, "", null, "GET")).tickets.map((t) => t.id), [id]);

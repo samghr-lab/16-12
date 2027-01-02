@@ -22,7 +22,7 @@ Control numbers and names follow ISO/IEC 27001:2022 Annex A as the author recall
 | 8.15 | Logging | in code (local) | hash-chained audit, audit-before-action; no off-host copy |
 | 8.16 | Monitoring activities | partial | sec-monitor 7 rules -> tickets; simulated; not wired into `app.mjs` |
 | 8.17 | Clock synchronisation | n/a pending hosting | code uses server clock; skew checks on connector snapshots |
-| 8.18 | Privileged utility programs | in code (local) | no command channel in remote sessions; no shell exec in platform code (scan) |
+| 8.18 | Privileged utility programs | in code (local) | no remote access or remote control feature (tests/p34); no shell exec in platform code (scan) |
 | 8.19 | Software installation on operational systems | partial | patch flow with approval, catalog-only KB ids; simulated |
 | 8.20 | Network security | n/a pending hosting | non-loopback HOST refused without TLS |
 | 8.21 | Network services security | n/a pending hosting | |

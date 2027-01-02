@@ -1,0 +1,78 @@
+# VeloHood validation on REAL Windows runners. Test only: no deployment, no secrets, read-only token.
+# windows-2025 = Windows Server 2025. The Windows 11 client run of the real agent is in windows11-validation.yml (the one documented windows-11-arm exception).
+# A CI runner is not a customer device, and Server 2022, Windows 10 and x64 Windows 11 are NOT covered here.
+name: velohood-windows
+on:
+  workflow_dispatch:
+  push:
+    branches: [fix/e2e-hardening, import/velodesk-p1-p5]
+    paths: ["lib/**", "agent/**", "tests/**", "tools/**", "package.json", "package-lock.json", ".github/workflows/velohood-windows.yml"]
+permissions:
+  contents: read
+jobs:
+  full-suite:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --ignore-scripts
+        shell: powershell
+      - name: Full test suite with real PostgreSQL required
+        shell: pwsh
+        env:
+          VELODESK_REQUIRE_PG: "1"
+          VELODESK_REQUIRE_PWSH: "1"
+        run: |
+          node --test --test-timeout=300000 --test-reporter=tap > full.tap
+          $code = $LASTEXITCODE
+          Select-String -Path full.tap -Pattern '^# (tests|pass|fail|skipped|cancelled)','^\s*not ok','# SKIP' | ForEach-Object { $_.Line }
+          exit $code
+      - uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        if: always()
+        with:
+          name: full-suite-windows
+          path: full.tap
+          retention-days: 14
+  real-agent:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@39370e3970a6d050c480ffad4ff0ed4d3fdee5af # v4.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - run: npm ci --ignore-scripts
+        shell: powershell
+      - name: Throw-away HTTPS certificate, trusted by this runner only
+        shell: bash
+        run: |
+          d="$(cygpath -m "$RUNNER_TEMP")"
+          MSYS_NO_PATHCONV=1 openssl req -x509 -newkey rsa:2048 -nodes -days 2 -keyout "$d/vd-key.pem" -out "$d/vd-cert.pem" -subj "/CN=127.0.0.1" -addext "subjectAltName=IP:127.0.0.1"
+          certutil -addstore -f Root "$d/vd-cert.pem"
+          echo "VD_TLS_CERT=$d/vd-cert.pem" >> "$GITHUB_ENV"
+          echo "VD_TLS_KEY=$d/vd-key.pem" >> "$GITHUB_ENV"
+          echo "NODE_EXTRA_CA_CERTS=$d/vd-cert.pem" >> "$GITHUB_ENV"
+      - name: Real agent, real service fault, real ticket
+        shell: pwsh
+        env:
+          E2E_STORE: postgres
+          E2E_OUT: e2e-windows.json
+          E2E_OFFLINE: "1"   # adds the real 30 minute silent-device detection
+        run: node tools/validate/windows-agent-e2e.mjs
+      - uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
+        if: always()
+        with:
+          name: real-agent-windows-2025
+          path: e2e-windows.json
+          retention-days: 14

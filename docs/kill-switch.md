@@ -18,6 +18,6 @@ Only the platform owner sees who stopped something and why; company staff see th
 
 - A signed request already committed for delivery: received by a device, or on its way to it. It cannot be recalled; it expires on its own. Its result is still recorded.
 - `agent/repair/VeloDesk-Wave.ps1` run by hand by a technician: it does not talk to the server.
-- The simulation-only ops executors (`VD_OPS=1`: patch, remote session, directory) and agent update downloads. They must be gated before any of them becomes real.
+- The simulation-only ops executors (`VD_OPS=1`: patch, directory) and agent update downloads. They must be gated before any of them becomes real.
 - Scripts and fix agents run by hand on a machine: `agent/repair/VeloDesk-Repair.ps1`, the agents and manual commands under `public/fix`.
 - The enterprise agent's offline APIPA self-heal (`apipaSelfHeal: true`, off by default): it runs when the platform is unreachable, so the platform cannot stop it.

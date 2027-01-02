@@ -4,6 +4,8 @@
    The ONLY repair the harness confirms is `dns` (owner's per-fix confirmation for THIS throwaway harness; repository OWNER_CONFIRMED stays empty).
    A separate loopback CONTROL port (secret header) lets the test runner: issue enrolment tokens, approve the enrolled device, enqueue a dns order, publish signed test releases, switch hostile-response modes, read the request log.
    usage: VELODESK_TEST_PLATFORM=1 node test-platform.mjs --dir <cfgDir> (--cert c.pem --key k.pem | --pfx f.pfx --pass p) --hostname <device hostname> [--port 8443] [--control 8444] [--ready file] */
+/* a server harness, not a test: `node --test` collects it only because of its name. Under the test runner it does nothing. */
+if (process.env.NODE_TEST_CONTEXT && !process.argv.includes("--dir")) process.exit(0);
 import { NO_KILL_SWITCH } from "../../lib/platform/kill-switch.mjs";
 import https from "node:https"; import http from "node:http"; import fs from "node:fs"; import path from "node:path"; import crypto from "node:crypto"; import zlib from "node:zlib";
 import { world, T } from "../../tests/helpers/attack-world.mjs";

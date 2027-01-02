@@ -15,5 +15,6 @@
 | 2026-12-29 | `agent/enterprise/playbooks/apipa_dhcp.ps1` | success only if each renewed adapter's gateway replies, otherwise unknown | ef17f6a268f201bd0ab86516f162fa39985dd6b60c3c5848fd0a54aec7217af6 | bbf8a5aa0b327c6f900fd59188f448dce26d80d9dfa03ba30ad6059ff08bc010 | owner, written in chat |
 | 2026-12-30 | `scenario-gym/trees/field.mjs` | leaf FD-1.7 only: `approval: approver` | 27d074ef4a951ec9f1f538b4451d85cc1e25c39d2eb4b02d1dcd6217538a8282 | e5ff0023a8989e9c8df4084fcc0705fb3d9e5a4d76686cf90c24b3d1c1f1e965 | owner, written in chat |
 | 2026-12-30 | `agent/repair/VeloDesk-Repair.ps1` | dhcp part only: verified only if the gateway replies, otherwise unknown | 18406bfd837946355941333e31be43365b0b58a33d407d3dcee1811da0338984 | 299dda0735c1df2945b1f3a276bd08ef53e98190cdb35fc77769b165c839c069 | owner, written in chat |
+| 2027-01-01 | `agent/enterprise/VeloDesk-Probes.ps1` | remove the TeamViewer id probe only (no remote access in VeloHood) | 90b1f89f6738e2777e6c6e526f94be211179a675982d693318af26dc142d5645 | 31881ec5b2e525aa0607df3d77584a4a36ae29bbc77ab9ca5d5183d7ca9f4ba4 | owner, written in chat |
 
 Still frozen: decision trees (`scenario-gym/trees`), and the rest of `agent/enterprise` (the unfreeze of 2026-12-29 covers the two playbooks above only). The EndpointAgent sha pin is the newest EndpointAgent value above.

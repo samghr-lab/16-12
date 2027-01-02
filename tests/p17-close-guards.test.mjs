@@ -34,7 +34,7 @@ test("P17-2 every approval needs a recent MFA step-up; rejecting does not, and a
     const planned = await tech.call("POST", "/api/ops/patch/plan", { patchId: patch.patchId || patch.id, deviceIds: devices.slice(0, 8) }); assert.equal(planned.status, 200, planned.text);
     assert.equal((await tech.call("POST", "/api/ops/patch/dry-run", { jobId: planned.data.jobId })).status, 200);
     stale();
-    for (const [url, body] of [["/api/ops/journey/approve", { ticketId: id }], ["/api/ops/patch/approve", { jobId: planned.data.jobId }], ["/api/ops/remote/approve", { sessionId: "x" }],
+    for (const [url, body] of [["/api/ops/journey/approve", { ticketId: id }], ["/api/ops/patch/approve", { jobId: planned.data.jobId }],
       ["/api/desk/tickets/" + id + "/approve", { approve: true }], ["/api/desk/tickets/" + id + "/decide", { approve: true }], ["/api/desk/tickets/" + id + "/lab-run", { repair: "spooler", consent: true }]]) {
       const r = await lead.call("POST", url, body); assert.deepEqual([r.status, r.data.error], [403, "mfa_required"], url + " " + r.text);
     }
