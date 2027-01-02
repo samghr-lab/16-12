@@ -88,3 +88,14 @@ test("P33-9 a run with one failed item still records what it did; a scheduler th
   const s = w.make(); await s.runOnce(); assert.deepEqual((await s.stateOf(A)).lastCounts, { applied: 1, requeued: 0, failed: 1 });
   const idle = w.make({ intervalMs: 100_000 }); idle.start(); assert.equal((await idle.status(B)).stalled, false); w.skip(6 * MIN); assert.equal((await idle.status(B)).stalled, true); await idle.stop();
 });
+
+test("P33-LEASE a sweep that died with its process blocks the company for two run timeouts, not five minutes", async () => {
+  const w = world({ tenants: [A] }); await w.watchAll(); w.skip(31 * MIN);
+  const ops = w.ops.get(A), sweep = ops.watch.sweep; let entered; const inside = new Promise((r) => { entered = r; }); let end; const dead = new Promise((r) => { end = r; });
+  ops.watch.sweep = () => { entered(); return dead; }; // the process "dies" inside the sweep: never returns, never releases
+  const first = w.make({ instanceId: "i_dead" }).runOnce(); await inside; ops.watch.sweep = sweep;
+  const s = w.make({ instanceId: "i_live" });
+  w.skip(2 * 60_000 - 1); assert.deepEqual(statuses(await s.runOnce()), { [A]: "busy" });
+  w.skip(2); assert.deepEqual(statuses(await s.runOnce()), { [A]: "ok" }); assert.equal(await w.count(A), 1);
+  end({ ok: false, tickets: [], failed: 0 }); await first; // only lets the test process exit
+});
