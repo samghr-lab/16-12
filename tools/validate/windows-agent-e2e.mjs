@@ -15,7 +15,9 @@ const ROOT = path.resolve(import.meta.dirname, "../.."), STORE = process.env.E2E
 const PS51 = path.join(process.env.SystemRoot, "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms)), out = { startedAt: new Date().toISOString(), store: STORE, checks: {}, measurements: {} };
 const check = (name, ok, detail) => { out.checks[name] = { ok: !!ok, detail }; console.log((ok ? "PASS " : "FAIL ") + name + " " + JSON.stringify(detail ?? "")); };
-const ps = (command, env = {}) => { const r = spawnSync(PS51, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", "$ProgressPreference='SilentlyContinue'; " + command], { encoding: "utf8", env: { ...process.env, ...env }, timeout: 180_000 }); return { code: r.status, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() }; };
+/* a PowerShell 7 parent (the CI step) puts its own modules on PSModulePath and Windows PowerShell 5.1 then fails to load Security: give 5.1 its default path */
+const cleanEnv = Object.fromEntries(Object.entries(process.env).filter(([k]) => k.toLowerCase() !== "psmodulepath"));
+const ps = (command, env = {}) => { const r = spawnSync(PS51, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", "$ProgressPreference='SilentlyContinue'; " + command], { encoding: "utf8", env: { ...cleanEnv, ...env }, timeout: 180_000 }); return { code: r.status, out: (r.stdout || "").trim(), err: (r.stderr || "").trim() }; };
 const save = () => fs.writeFileSync(process.env.E2E_OUT || path.join(ROOT, "e2e-windows.json"), JSON.stringify(out, null, 2));
 
 const freePort = () => new Promise((res) => { const s = net.createServer(); s.listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => res(p)); }); });

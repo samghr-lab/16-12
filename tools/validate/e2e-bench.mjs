@@ -8,6 +8,7 @@ import { migrate, provision } from "../../lib/store/pg-migrate.mjs";
 import { openStores, bootstrapOwner } from "../../lib/platform/app.mjs";
 import { totpAt, stepOf } from "../../lib/platform/totp.mjs";
 import { newDeviceKey } from "../../lib/integrity/signed-result.mjs";
+import { createAuditChain } from "../../lib/authority/audit-chain.mjs";
 import { requestString } from "../../lib/platform/device-auth.mjs";
 import { signBytes } from "../../lib/integrity/manifest.mjs";
 
@@ -160,6 +161,12 @@ const first = await send(evDev, "/api/device/telemetry", { facts: { cpu_pct: 99 
 await sleep(500); const nAfter = (await tickets()).length;
 check("database_outage_refuses_then_recovers_without_losing_the_alert", during.status !== 200 && back !== null && first.status === 200 && nAfter - nBefore === 1, { statusDuringOutage: during.status, msUntilBothReadyAfterRestart: back, tries, firstAlertStatus: first.status, newTickets: nAfter - nBefore });
 check("app_processes_alive_after_outage", apps.every((a) => a.exitCode === null && a.signalCode === null), null);
+
+/* ---------- the audit chain after two processes wrote it under load ---------- */
+{ const view = openStores({ dataDir: "unused", env }), chain = createAuditChain({ store: view.store }), v = await chain.verify(), entries = await chain.entries();
+  const started = entries.filter((e) => e.type === "monitor_sweep_started").length, finished = entries.filter((e) => e.type === "monitor_sweep_finished").length;
+  check("audit_chain_intact_after_concurrent_writers", v.ok && v.count > 50, { ...v, headHash: undefined, sweepsStarted: started, sweepsFinished: finished });
+  await view.file.close(); }
 
 if (offline) {
   console.log("waiting for the real 30 minute offline threshold..."); const found = {};
