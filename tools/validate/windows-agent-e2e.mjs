@@ -34,10 +34,14 @@ const boot = openStores({ dataDir: env.VD_DATA_DIR, env }); const owner = await 
 const log = [];
 const app = await new Promise((res, rej) => { const p = spawn(process.execPath, ["tools/start.mjs"], { cwd: ROOT, env, stdio: ["ignore", "pipe", "pipe"] }); p.stdout.on("data", (d) => { log.push(String(d)); if (String(d).includes("on port")) res(p); }); p.stderr.on("data", (d) => log.push(String(d))); p.on("exit", (c) => rej(new Error("app exited " + c + " " + log.join("").slice(-800)))); });
 
+app.on("exit", (c) => console.log("APP EXITED " + c + " " + log.join("").slice(-1500)));
+
 /* ---------- people (real HTTPS, real sessions) ---------- */
 const call = async (who, method, p, body, extra = {}) => {
   const h = { origin, ...extra }; if (who?.cookie) h.cookie = who.cookie; if (body !== undefined) h["content-type"] = "application/json"; if (who?.csrf) h["x-csrf"] = who.csrf;
-  const r = await fetch(origin + p, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), redirect: "manual" });
+  const send = () => fetch(origin + p, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body), redirect: "manual" });
+  /* spawnSync (PowerShell) blocks this process for seconds, so a kept-alive socket can be closed by the server before it is reused: one retry on a fresh one */
+  const r = await send().catch(async (e) => { if (!["ECONNRESET", "UND_ERR_SOCKET", "EPIPE"].includes(e.cause?.code)) throw e; await sleep(200); return send(); });
   let data = null; try { data = await r.json(); } catch { /* not json */ }
   const sc = r.headers.getSetCookie?.() || []; if (who && sc.length) who.cookie = sc[0].split(";")[0];
   return { status: r.status, data };
