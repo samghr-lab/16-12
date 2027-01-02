@@ -88,29 +88,32 @@ const mine = async () => { const f = must(await call(lead, "GET", "/api/ops/flee
 const first = await until(mine, 200_000);
 check("real_machine_telemetry_arrives_from_the_scheduled_task", first && first.v.source === "agent" && typeof first.v.last.mem_pct === "number" && typeof first.v.last.disk_used_pct === "number" && (first.v.last.services || []).some((s) => s.name === "Spooler"), first ? { afterMs: first.ms, reading: first.v.last } : { log: agentLog() });
 if (!first) await finish();
-const deviceId = first.v.deviceId, assets = await call(lead, "GET", "/api/ops/assets");
-check("real_inventory_reports_windows", /Windows/.test(JSON.stringify(assets.data)), { status: assets.status, sample: JSON.stringify(assets.data).slice(0, 700) });
+/* inventory is sent after telemetry in the same cycle (it reads the registry), so it is waited for */
+const inv = await until(async () => { const a = await call(lead, "GET", "/api/ops/assets"); return a.data?.devices?.[0]?.hardware || null; }, 180_000);
+check("real_inventory_reports_windows", inv && /Windows/.test(JSON.stringify(inv.v)), inv ? { afterMs: inv.ms, hardware: JSON.stringify(inv.v).slice(0, 500) } : { log: agentLog(), collected: ps(`. ${q(agentSrc)}; $f=Get-VdInventory; ($f.Keys -join ',') + ' software=' + @($f['software']).Count + ' bytes=' + (ConvertTo-Canonical @{agentVersion=$AgentVersion;facts=$f}).Length`) });
 
 /* ---------- a real fault: the print service is stopped ---------- */
 const spoolerState = () => ps("(Get-Service Spooler).Status").out;
 ps("Set-Service Spooler -StartupType Manual; Start-Service Spooler"); await sleep(1000);
 const healthy = await until(async () => { const d = await mine(); return d.last.services.find((s) => s.name === "Spooler")?.state === "running" ? d : null; }, 150_000);
-const before = (await tickets()).filter((x) => x.deviceId === deviceId);
+/* a list row carries no device id; there is one device here, and the alert title names the metric */
+const spoolerTickets = async () => (await tickets()).filter((x) => x.channel === "Monitoring alert" && x.title.includes("service:Spooler"));
+const before = await spoolerTickets();
 ps("Stop-Service Spooler -Force"); const stoppedAt = Date.now();
-const hit = await until(async () => (await tickets()).find((x) => x.deviceId === deviceId && !before.some((b) => b.id === x.id) && /Spooler/i.test(JSON.stringify(x))), 200_000, 1000);
-check("stopped_service_becomes_one_ticket", healthy && hit && spoolerState() === "Stopped", hit ? { detectionMs: Date.now() - stoppedAt, ticket: { priority: hit.v.priority, status: hit.v.status, channel: hit.v.channel } } : { spooler: spoolerState(), tickets: (await tickets()).map((x) => x.title || x.description), log: agentLog() });
+const hit = await until(async () => (await spoolerTickets()).find((x) => !before.some((b) => b.id === x.id)), 200_000, 1000);
+check("stopped_service_becomes_one_ticket", healthy && hit && spoolerState() === "Stopped", hit ? { detectionMs: Date.now() - stoppedAt, ticket: { priority: hit.v.priority, state: hit.v.state, title: hit.v.title } } : { spooler: spoolerState(), tickets: (await tickets()).map((x) => x.title || x.description), log: agentLog() });
 if (hit) {
   out.measurements.serviceStopToTicketMs = Date.now() - stoppedAt;
   await call(lead, "POST", "/api/desk/tickets/" + hit.v.id + "/escalate", { reasons: ["needs_triage"] });
   const tick = await call(lead, "POST", "/api/ops/tick", {}), after = (await tickets()).find((x) => x.id === hit.v.id);
   check("ticket_is_assigned_and_visible", tick.status === 200 && !!after.assigneeId, { priority: after.priority, assignedTo: after.assigneeId === tech.personId ? "technician" : after.assigneeId ? "lead" : null });
   const seen = (await mine()).last.at; await until(async () => ((await mine()).last.at > seen + 60_000 ? true : null), 200_000);
-  const again = (await tickets()).filter((x) => x.deviceId === deviceId);
+  const again = await spoolerTickets();
   check("repeated_readings_make_no_second_ticket", again.length === before.length + 1, { tickets: again.length - before.length });
   ps("Start-Service Spooler");
   const rec = await until(async () => { const d = await mine(); return d.last.services.find((s) => s.name === "Spooler")?.state === "running" ? d : null; }, 150_000);
   const end = (await tickets()).find((x) => x.id === hit.v.id);
-  check("recovery_is_measured_and_does_not_close_the_ticket", rec && !/closed|resolved/i.test(String(end.status)), { recoveryMs: rec?.ms, ticketStatus: end.status });
+  check("recovery_is_measured_and_does_not_close_the_ticket", rec && end.state && !/CLOSED|RESOLVED/i.test(end.state), { recoveryMs: rec?.ms, ticketState: end.state });
 }
 ps("Set-Service Spooler -StartupType Automatic; Start-Service Spooler");
 

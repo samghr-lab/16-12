@@ -172,7 +172,8 @@ if (offline) {
   console.log("waiting for the real 30 minute offline threshold..."); const found = {};
   while (Date.now() - offline.lastSeen < 34 * 60_000 && Object.keys(found).length < offline.ids.length) {
     await sleep(5000); const r = await call(lead, "GET", "/api/desk/tickets");
-    if (r.status !== 200) continue; for (const t of r.data.tickets) if (offline.ids.includes(t.deviceId) && !found[t.deviceId]) found[t.deviceId] = Date.parse(t.createdAt ?? new Date().toISOString()) - offline.lastSeen;
+    if (r.status !== 200) continue; // a list row carries no device id: it is read from the ticket itself
+    for (const t of r.data.tickets.filter((x) => x.channel === "Monitoring alert" && x.title.includes("offline"))) { const id = (await call(lead, "GET", "/api/desk/tickets/" + t.id)).data?.record?.deviceId; if (offline.ids.includes(id) && !found[id]) found[id] = Date.parse(t.createdAt) - offline.lastSeen; }
   }
   check("offline_detected_by_the_scheduler_in_real_time", Object.keys(found).length === offline.ids.length, { thresholdMin: 30, detectedAfterSec: Object.values(found).map((x) => Math.round(x / 1000)) });
 }
