@@ -32,7 +32,7 @@ jobs:
         run: |
           node --test --test-timeout=300000 --test-reporter=tap > full.tap
           $code = $LASTEXITCODE
-          Select-String -Path full.tap -Pattern '^# (tests|pass|fail|skipped|cancelled)','^\s*not ok' | ForEach-Object { $_.Line }
+          Select-String -Path full.tap -Pattern '^# (tests|pass|fail|skipped|cancelled)','^\s*not ok','# SKIP' | ForEach-Object { $_.Line }
           exit $code
       - uses: actions/upload-artifact@b4b15b8c7c6ac21ea08fcf65892d2ee8f75cf882 # v4.4.3
         if: always()
