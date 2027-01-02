@@ -117,6 +117,19 @@ if (hit) {
 }
 ps("Set-Service Spooler -StartupType Automatic; Start-Service Spooler");
 
+/* ---------- the agent stops reporting: the platform must notice by itself, on the real 30 minute threshold ---------- */
+if (process.env.E2E_OFFLINE === "1") {
+  const deviceId = (await mine()).deviceId;
+  must(await call(lead, "POST", "/api/ops/monitor/profile", { deviceId, role: "server", watchOffline: true }), 200, "profile");
+  ps("Disable-ScheduledTask -TaskName 'VeloDesk Device Agent' | Out-Null"); await sleep(20_000); // a cycle already running finishes
+  const lastSeen = (await mine()).last.at;
+  const off = await until(async () => (await tickets()).find((x) => x.channel === "Monitoring alert" && x.title.includes("offline")), 35 * 60_000, 10_000);
+  const afterMin = off ? Math.round((Date.parse(off.v.createdAt) - lastSeen) / 6000) / 10 : null;
+  check("silent_device_is_detected_by_the_scheduler", off && afterMin >= 29.5 && afterMin <= 33, { thresholdMin: 30, detectedAfterMin: afterMin, title: off?.v.title });
+  out.measurements.offlineDetectionMin = afterMin;
+  ps("Enable-ScheduledTask -TaskName 'VeloDesk Device Agent' | Out-Null");
+}
+
 /* ---------- read-only enterprise probes under Windows PowerShell 5.1 ---------- */
 const ids = Object.keys(PROBES);
 const pr = ps(`. ${q(path.join(ROOT, "agent", "enterprise", "VeloDesk-Probes.ps1"))}; Get-VdeProbeFacts @(${ids.map(q).join(",")}) @{} | ConvertTo-Json -Compress -Depth 4`);
