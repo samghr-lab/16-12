@@ -6,6 +6,7 @@ import fs from "node:fs"; import os from "node:os"; import path from "node:path"
 import { spawn, spawnSync } from "node:child_process";
 import { openStores, bootstrapOwner } from "../../lib/platform/app.mjs";
 import { scopedStore } from "../../lib/store/tenant-store.mjs";
+import { createEncryptedStore, keyringFromEnv } from "../../lib/store/encrypted-store.mjs";
 import { totpAt, stepOf } from "../../lib/platform/totp.mjs";
 import { newDeviceKey } from "../../lib/integrity/signed-result.mjs";
 import { PROBES } from "../../lib/business/probe-contract.mjs";
@@ -79,7 +80,10 @@ check("agent_data_directory_is_locked", acl.length > 0 && acl.every((s) => ["S-1
 
 /* ---------- the scheduled task sends this machine's readings ---------- */
 async function until(fn, ms, step = 2000) { const t0 = Date.now(); while (Date.now() - t0 < ms) { const v = await fn(); if (v) return { v, ms: Date.now() - t0 }; await sleep(step); } return null; }
-const view = openStores({ dataDir: env.VD_DATA_DIR, env }), scoped = scopedStore(view.store, token.tenantId); // read-only look at what the platform stored
+/* read-only look at what the platform stored. The file store is single-process (the app holds its lock), so for it the files are read directly, without writing anything. */
+const fileView = () => { const get = async (k) => { try { const e = JSON.parse(fs.readFileSync(path.join(env.VD_DATA_DIR, crypto.createHash("sha256").update(k).digest("hex") + ".json"), "utf8")); return { value: e.value, etag: e.etag }; } catch { return null; } };
+  const ring = keyringFromEnv(env); return { file: {}, store: createEncryptedStore({ store: { get, putIfNew: async () => false, putIfMatch: async () => false, deleteIfMatch: async () => false, list: async () => [] }, keys: ring.keys, current: ring.current }) }; };
+const view = STORE === "postgres" ? openStores({ dataDir: env.VD_DATA_DIR, env }) : fileView(), scoped = scopedStore(view.store, token.tenantId);
 const mine = async () => { const f = must(await call(lead, "GET", "/api/ops/fleet"), 200, "fleet"); const id = f.devices?.[0]?.deviceId; if (!id) return null; return (await scoped.get("tele/" + id))?.value || null; };
 const first = await until(mine, 200_000);
 check("real_machine_telemetry_arrives_from_the_scheduled_task", first && first.v.source === "agent" && typeof first.v.last.mem_pct === "number" && typeof first.v.last.disk_used_pct === "number" && (first.v.last.services || []).some((s) => s.name === "Spooler"), first ? { afterMs: first.ms, reading: first.v.last } : { log: agentLog() });
