@@ -2,6 +2,8 @@
 import test from "node:test"; import assert from "node:assert/strict";
 import { boot, client } from "./helpers/app-harness.mjs";
 import { createHttpServer } from "../lib/platform/http-server.mjs";
+import { createMonitorWatch } from "../lib/platform/mon-watch.mjs";
+import { createMemoryStore } from "../lib/store/cas-store.mjs";
 import { OPS_LIMITS } from "../lib/platform/ops-http.mjs";
 
 async function desk() {
@@ -54,4 +56,18 @@ test("P37-4 behind a trusted proxy one noisy client does not lock out another", 
     for (let i = 0; i < OPS_LIMITS.ip.max; i++) await get("203.0.113.1");
     assert.equal(await get("203.0.113.1"), 429); assert.equal(await get("203.0.113.2"), 401);
   } finally { await w.app.close(); }
+});
+
+test("P37-5 a proxy that writes ip:port still gives every client its own address", async () => {
+  assert.equal(await ipSeen(["127.0.0.1"], "203.0.113.9:51234"), "203.0.113.9");
+  assert.equal(await ipSeen(["127.0.0.1"], "[2001:db8::7]:443"), "2001:db8::7");
+  assert.equal(await ipSeen(["127.0.0.1"], "2001:db8::7"), "2001:db8::7");
+  assert.equal(await ipSeen(["127.0.0.1"], "nonsense:80"), "127.0.0.1");
+});
+test("P37-6 the audit entry of a monitoring change says what was set", async () => {
+  const seen = [], watch = createMonitorWatch({ store: createMemoryStore(), tenantId: "acme-corp", alertTickets: {}, deviceOk: async () => true, auditStrict: async (e) => seen.push(e), now: () => 1_000_000 });
+  const actor = { role: "lead", personId: "lead1" }, deviceId = "dv_" + "2".repeat(32);
+  await watch.setProfile({ actor, deviceId, role: "server", watchOffline: false, criticalServices: ["Spooler"] }); await watch.setMaintenance({ actor, deviceId, minutes: 10080 });
+  assert.deepEqual([seen[0].role, seen[0].watchOffline, seen[0].services], ["server", false, "Spooler"]);
+  assert.equal(seen[1].until, 1_000_000 + 10080 * 60_000);
 });

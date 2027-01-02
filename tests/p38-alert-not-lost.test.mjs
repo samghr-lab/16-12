@@ -26,3 +26,9 @@ test("P38-3 200 devices alerting at the same moment each get exactly one ticket"
   const done = await Promise.all(all); assert.deepEqual(done.flatMap((r) => r.tickets.filter((t) => t.error)), []);
   const list = await w.desk.list(); assert.equal(list.length, 200); assert.equal(new Set(list.map((t) => t.deviceId)).size, 200);
 });
+
+test("P38-4 while a signal waits, the ticket it finally makes carries the LATEST value", async () => {
+  const w = mk(), broken = { ...w.desk, openRaw: async () => ({ ok: false, error: "conflict" }) };
+  for (const value of [96, 99]) await w.alerts(broken).open({ deviceId: dev(1), source: "agent", alerts: [{ metric: "cpu_pct", severity: "crit", value }] });
+  await w.alerts().flushPending(); const list = await w.desk.list(); assert.equal(list.length, 1); assert.match(list[0].summary, /= 99/);
+});
